@@ -245,11 +245,6 @@ pub struct Settings {
     /// Hidden, 0.5.14: offer AES-GCM SRTP first (0.4.0 behaviour). Default
     /// false = AES-128-CM only. Applies at the next stream start.
     pub srtp_gcm: bool,
-    /// Hidden, 0.5.14: periodic console reset. 0 = PLI keyframe request
-    /// (default), 1 = encoder rebuild (dimensionschanged), 2 = none.
-    pub periodic_reset_mode: u8,
-    /// Hidden, 0.5.14: periodic reset interval in ms; 0 = built-in 3000.
-    pub periodic_reset_ms: u32,
     /// Hidden, 0.5.15: latency-probe button. 0 = Xbox/guide (default),
     /// 1 = Menu (in-game pause menu; includes the game's render queue).
     pub probe_button: u8,
@@ -337,8 +332,6 @@ impl Default for Settings {
             latency_profile: LatencyProfile::default(),
             manual_twcc_60ms: false,
             srtp_gcm: false,
-            periodic_reset_mode: 2,
-            periodic_reset_ms: 0,
             probe_button: 0,
             decoder_drain: 1,
             burst_policy: 1,

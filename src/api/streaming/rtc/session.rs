@@ -12,7 +12,7 @@ use rtc::peer_connection::transport::RTCIceCandidateInit;
 use rtc::rtp_transceiver::rtp_sender::RtpCodecKind;
 use rtc::sansio::Protocol;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 const KEYFRAME_REQUEST_COOLDOWN: Duration = Duration::from_millis(300);
@@ -39,43 +39,6 @@ pub(crate) fn last_idr_age_ms() -> Option<u128> {
 const KEYFRAME_STORM_WINDOW: Duration = Duration::from_secs(4);
 const KEYFRAME_STORM_THRESHOLD: usize = 3;
 const KEYFRAME_STORM_COOLDOWN: Duration = Duration::from_millis(2000);
-/// When measured glass lag stays above this for LAG_FLUSH_SUSTAIN, assume the
-/// console-side queue is backlogged and force an encoder reconfigure to flush it.
-const LAG_FLUSH_THRESHOLD_US: u64 = 150_000;
-const LAG_FLUSH_SUSTAIN: Duration = Duration::from_secs(1);
-const LAG_FLUSH_MIN_INTERVAL: Duration = Duration::from_secs(10);
-/// Independent trigger: each dropped access unit corresponds to a console-side
-/// shed/skip event whose pacer slip never recovers; flush after this many new
-/// drops even if the (re-anchoring) lag reading hasn't caught up.
-const DROP_FLUSH_THRESHOLD: u64 = 25;
-/// Gates the lag half of the backlog flush trigger.  The metric is being
-/// validated observe-only first: with this false the HUD shows live lag/lagMax
-/// while flush behaviour is unchanged (the drop-count trigger still applies).
-const LAG_FLUSH_ENABLED: bool = false;
-/// 0.5.8 experiment (2026-12-13): ask for a keyframe at least this often,
-/// whatever the damage. Hypothesis: a queue builds up on the console (before
-/// RTP stamping, invisible to our arrival metrics) and a keyframe request
-/// resets it. Evidence: user-felt lag rose in the sessions with few keyframe
-/// requests (repair Short ~21 IDR/min: +300 ms; 0.5.7 reorder fix ~3 IDR/min:
-/// lag grew through the session) and not with ~40/min (pre-fix false damage).
-/// `None` disables it.
-/// 0.5.10: 5 -> 3 s (user: 0.5.8 stopped the accumulation; a shorter interval
-/// gives the console queue less time to grow between resets).
-const PERIODIC_KEYFRAME_INTERVAL: Option<Duration> = Some(Duration::from_secs(3));
-/// 0.5.14 (hidden settings, set at stream start): how the periodic console
-/// reset is done. 0 = RTCP PLI (0.5.10 behaviour), 1 = encoder rebuild via
-/// the control-channel `dimensionschanged` toggle (the lag-flush message;
-/// 77 % of 1,312 archived flushes were followed by an IDR within 2 s), 2 =
-/// no periodic reset at all.
-pub(crate) static PERIODIC_RESET_MODE: AtomicU8 = AtomicU8::new(0);
-/// Interval of the periodic reset in ms; 0 = PERIODIC_KEYFRAME_INTERVAL.
-pub(crate) static PERIODIC_RESET_MS: AtomicU32 = AtomicU32::new(0);
-fn periodic_reset_interval() -> Option<Duration> {
-    match PERIODIC_RESET_MS.load(Ordering::Relaxed) {
-        0 => PERIODIC_KEYFRAME_INTERVAL,
-        ms => Some(Duration::from_millis(u64::from(ms))),
-    }
-}
 /// 0.5.10: each request used to go out twice — RTCP PLI and the control
 /// channel's `videoKeyframeRequested` — and the console sometimes answered
 /// both (0.5.8/0.5.9: 1.3-1.4 IDRs per request after the natural 30 s IDR).
@@ -116,7 +79,6 @@ pub(crate) trait RtcSessionBackend {
     fn send_pointer_event(&mut self, peer: &mut RTCPeerConnection, event: PointerEvent);
     fn notify_keyframe_requested(&mut self, peer: &mut RTCPeerConnection);
     /// Provider hook to force a console-side stream/encoder reconfiguration.
-    fn notify_stream_flush(&mut self, peer: &mut RTCPeerConnection);
     fn server_video_size(&self) -> Option<(u32, u32)>;
     /// Optional provider-specific HUD suffix (handshake/input state etc.).
     fn debug_state(&self) -> String {
@@ -137,11 +99,6 @@ pub(crate) struct RtcSession<B: RtcSessionBackend> {
     keyframe_deferred: bool,
     keyframe_deferred_urgent: bool,
     keyframe_deferred_at: Option<Instant>,
-    lag_high_since: Option<Instant>,
-    last_lag_flush: Option<Instant>,
-    /// 0.5.14: last periodic reset done as an encoder rebuild (mode 1).
-    last_periodic_flush: Option<Instant>,
-    drops_at_last_flush: u64,
     initial_video_watchdog_started_at: Option<Instant>,
     last_initial_video_keyframe_request: Option<Instant>,
     pub status: String,
@@ -197,10 +154,6 @@ impl<B: RtcSessionBackend> RtcSession<B> {
             keyframe_deferred: false,
             keyframe_deferred_urgent: false,
             keyframe_deferred_at: None,
-            lag_high_since: None,
-            last_lag_flush: None,
-            last_periodic_flush: None,
-            drops_at_last_flush: 0,
             initial_video_watchdog_started_at: None,
             last_initial_video_keyframe_request: None,
             status: "Negotiating WebRTC connection".to_owned(),
@@ -255,27 +208,6 @@ impl<B: RtcSessionBackend> RtcSession<B> {
             eprintln!("No initial video RTP after WebRTC connected; requesting a keyframe");
             keyframe_requested = true;
         }
-        let reset_mode = PERIODIC_RESET_MODE.load(Ordering::Relaxed);
-        if let Some(interval) = periodic_reset_interval()
-            && reset_mode != 2
-            && !SUPPRESS_KEYFRAME_REQUESTS
-            && self.connection_state == RTCPeerConnectionState::Connected
-            && self
-                .last_keyframe_request
-                .max(self.last_periodic_flush)
-                .is_none_or(|at| now.duration_since(at) >= interval)
-        {
-            if reset_mode == 1 {
-                // Encoder rebuild instead of a PLI; counted as a flush.
-                self.last_periodic_flush = Some(now);
-                crate::streaming::video::metrics::METRICS
-                    .flushes
-                    .fetch_add(1, Ordering::Relaxed);
-                self.backend.notify_stream_flush(&mut self.peer);
-            } else {
-                keyframe_requested = true;
-            }
-        }
         // 0.5.16: a decoder drain waits for an IDR (see streaming::video::drain).
         if crate::streaming::video::drain::DRAIN_KEYFRAME_REQUEST.swap(false, Ordering::Relaxed) {
             keyframe_requested = true;
@@ -291,7 +223,6 @@ impl<B: RtcSessionBackend> RtcSession<B> {
         self.video.send_twcc(&mut self.peer, now);
         self.video.send_rr(&mut self.peer, now);
         self.video.send_nack(&mut self.peer, now);
-        self.maybe_flush_backlog(now);
         if let Some(status) = self.video.status(now) {
             let debug_state = self.backend.debug_state();
             self.status = if let Some((width, height)) = self.backend.server_video_size() {
@@ -465,46 +396,5 @@ impl<B: RtcSessionBackend> RtcSession<B> {
             self.backend.notify_keyframe_requested(&mut self.peer);
         }
         self.video.request_keyframe(&mut self.peer);
-    }
-
-    /// Sustained high measured lag means the console queue is backlogged (client
-    /// pipeline is otherwise clean). Force an encoder reconfigure to flush it and
-    /// re-anchor the HUD so post-flush drift stays measurable.
-    fn maybe_flush_backlog(&mut self, now: Instant) {
-        use crate::streaming::video::metrics::METRICS;
-        if self.connection_state != RTCPeerConnectionState::Connected {
-            return;
-        }
-        let total_drops = self.video.total_drops();
-        let drops_since_flush = total_drops.saturating_sub(self.drops_at_last_flush);
-        let lag_us = METRICS.stream_lag_us.load(Ordering::Relaxed);
-        let lag_eligible = LAG_FLUSH_ENABLED && lag_us >= LAG_FLUSH_THRESHOLD_US;
-        let eligible = lag_eligible || drops_since_flush >= DROP_FLUSH_THRESHOLD;
-        if !eligible {
-            // Only an eligible stretch counts toward the sustain window; without
-            // this reset a single eligible instant would permanently satisfy
-            // LAG_FLUSH_SUSTAIN and flush on the next eligible tick.
-            self.lag_high_since = None;
-            return;
-        }
-        let since = *self.lag_high_since.get_or_insert(now);
-        if now.duration_since(since) < LAG_FLUSH_SUSTAIN {
-            return;
-        }
-        if self
-            .last_lag_flush
-            .is_some_and(|at| now.duration_since(at) < LAG_FLUSH_MIN_INTERVAL)
-        {
-            return;
-        }
-        self.last_lag_flush = Some(now);
-        self.lag_high_since = None;
-        self.drops_at_last_flush = total_drops;
-        eprintln!(
-            "stream flush: lag={lag_us}us drops_since={drops_since_flush} total={total_drops}"
-        );
-        METRICS.flushes.fetch_add(1, Ordering::Relaxed);
-        self.backend.notify_stream_flush(&mut self.peer);
-        self.video.reset_lag_anchor();
     }
 }

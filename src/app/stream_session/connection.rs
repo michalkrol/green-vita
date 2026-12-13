@@ -130,15 +130,11 @@ impl App {
         // rtp::receive + media::send_twcc.
         // Hidden config (no settings row): manual 60 ms TWCC, default off.
         crate::api::streaming::rtc::rtp::set_manual_twcc(self.settings.manual_twcc_60ms);
-        // 0.5.14 hidden experiments (cipher A/B, periodic reset mode/interval).
+        // 0.5.14 hidden experiment (cipher A/B).
         crate::api::streaming::rtc::peer::SRTP_GCM
             .store(self.settings.srtp_gcm, std::sync::atomic::Ordering::Relaxed);
-        crate::api::streaming::rtc::session::PERIODIC_RESET_MODE
-            .store(self.settings.periodic_reset_mode, std::sync::atomic::Ordering::Relaxed);
         crate::api::streaming::rtc::probe::BUTTON
             .store(self.settings.probe_button, std::sync::atomic::Ordering::Relaxed);
-        crate::api::streaming::rtc::session::PERIODIC_RESET_MS
-            .store(self.settings.periodic_reset_ms, std::sync::atomic::Ordering::Relaxed);
         // 0.5.16 hidden decoder drain mode (see streaming::video::drain).
         crate::streaming::video::drain::DECODER_DRAIN
             .store(self.settings.decoder_drain, std::sync::atomic::Ordering::Relaxed);
