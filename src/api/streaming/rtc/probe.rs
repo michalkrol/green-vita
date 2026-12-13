@@ -28,6 +28,10 @@ use crate::streaming::video::metrics::METRICS;
 
 /// Set by the pause menu; consumed by the RTC worker's `poll_press`.
 pub(crate) static REQUESTED: AtomicBool = AtomicBool::new(false);
+/// 0.5.15: true only while a test runs (plus its baseline warm-up). Both
+/// hooks return on a single relaxed load otherwise -- no mutex, no per-AU
+/// bookkeeping during normal play.
+static ACTIVE: AtomicBool = AtomicBool::new(false);
 
 const PRESSES: usize = 6;
 const START_DELAY: Duration = Duration::from_millis(1500);
@@ -69,8 +73,13 @@ fn median(sizes: &VecDeque<usize>) -> Option<usize> {
 /// Called by the RTC worker every pump iteration. Returns true when an Xbox
 /// button press must be sent now; the press instant is recorded here.
 pub(crate) fn poll_press(now: Instant) -> bool {
+    if !ACTIVE.load(Ordering::Relaxed) && !REQUESTED.load(Ordering::Relaxed) {
+        return false;
+    }
     let Ok(mut p) = PROBE.lock() else { return false };
     if REQUESTED.swap(false, Ordering::Relaxed) && !p.running {
+        ACTIVE.store(true, Ordering::Relaxed);
+        p.sizes.clear();
         p.running = true;
         p.presses_sent = 0;
         p.samples.clear();
@@ -107,7 +116,7 @@ pub(crate) fn poll_press(now: Instant) -> bool {
 
 /// Called for every access unit handed to the decoder.
 pub(crate) fn note_au(bytes: usize, is_idr: bool, now: Instant) {
-    if is_idr {
+    if is_idr || !ACTIVE.load(Ordering::Relaxed) {
         return;
     }
     let Ok(mut p) = PROBE.lock() else { return };
@@ -134,6 +143,7 @@ pub(crate) fn note_au(bytes: usize, is_idr: bool, now: Instant) {
 
 fn finish(p: &mut Probe) {
     p.running = false;
+    ACTIVE.store(false, Ordering::Relaxed);
     p.next_press_at = None;
     let mut hits: Vec<u64> = p.samples.iter().flatten().copied().collect();
     hits.sort_unstable();
@@ -186,6 +196,7 @@ mod tests {
     #[test]
     fn detects_reaction_and_ignores_idr() {
         let t0 = Instant::now();
+        ACTIVE.store(true, Ordering::Relaxed);
         {
             let mut p = PROBE.lock().unwrap();
             p.sizes = (0..30).map(|_| 400).collect();
