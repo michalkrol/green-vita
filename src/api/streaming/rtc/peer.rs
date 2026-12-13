@@ -19,6 +19,11 @@ use std::time::Duration;
 /// mandatory-to-implement in WebRTC, so the console must accept it; the
 /// negotiated cipher is written to ux0:data/xcloud-rust/srtp.txt.
 const SRTP_PREFER_AES_CM: bool = true;
+/// 0.5.14 (hidden setting `srtp_gcm`, set at stream start): true = offer the
+/// crate's default profile list again (AES-GCM first, as 0.4.0 did) for the
+/// console-side cipher A/B.
+pub(crate) static SRTP_GCM: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// The interceptor chain fulfilling the minimal RTCP contract (periodic sender/receiver
 /// reports only). The concrete chain type is crate-private upstream, so downstream
@@ -97,7 +102,7 @@ pub(crate) fn create(
         .build();
     let mut setting_engine = SettingEngine::default();
     setting_engine.set_ice_connection_attempts(Some(Duration::from_millis(200)), Some(75));
-    if SRTP_PREFER_AES_CM {
+    if SRTP_PREFER_AES_CM && !SRTP_GCM.load(std::sync::atomic::Ordering::Relaxed) {
         use rtc::dtls::extension::extension_use_srtp::SrtpProtectionProfile;
         setting_engine.set_srtp_protection_profiles(vec![
             SrtpProtectionProfile::Srtp_Aes128_Cm_Hmac_Sha1_80,

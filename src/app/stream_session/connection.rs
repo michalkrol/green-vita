@@ -134,6 +134,13 @@ impl App {
         crate::streaming::video::resolution_lever::BITS
             .store(self.settings.resolution_lever, std::sync::atomic::Ordering::Relaxed);
         eprintln!("resolution lever bits: {}", self.settings.resolution_lever);
+        // 0.5.14 hidden experiments (cipher A/B, periodic reset mode/interval).
+        crate::api::streaming::rtc::peer::SRTP_GCM
+            .store(self.settings.srtp_gcm, std::sync::atomic::Ordering::Relaxed);
+        crate::api::streaming::rtc::session::PERIODIC_RESET_MODE
+            .store(self.settings.periodic_reset_mode, std::sync::atomic::Ordering::Relaxed);
+        crate::api::streaming::rtc::session::PERIODIC_RESET_MS
+            .store(self.settings.periodic_reset_ms, std::sync::atomic::Ordering::Relaxed);
         // Latency profile (item 15): settings → stream start → the decode
         // bank admission limit (Fast = shallow, Smooth = deep).
         crate::streaming::video::worker::LATENCY_PROFILE.store(

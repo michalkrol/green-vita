@@ -12,7 +12,7 @@ use rtc::peer_connection::transport::RTCIceCandidateInit;
 use rtc::rtp_transceiver::rtp_sender::RtpCodecKind;
 use rtc::sansio::Protocol;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 const KEYFRAME_REQUEST_COOLDOWN: Duration = Duration::from_millis(300);
@@ -44,6 +44,20 @@ const LAG_FLUSH_ENABLED: bool = false;
 /// 0.5.10: 5 -> 3 s (user: 0.5.8 stopped the accumulation; a shorter interval
 /// gives the console queue less time to grow between resets).
 const PERIODIC_KEYFRAME_INTERVAL: Option<Duration> = Some(Duration::from_secs(3));
+/// 0.5.14 (hidden settings, set at stream start): how the periodic console
+/// reset is done. 0 = RTCP PLI (0.5.10 behaviour), 1 = encoder rebuild via
+/// the control-channel `dimensionschanged` toggle (the lag-flush message;
+/// 77 % of 1,312 archived flushes were followed by an IDR within 2 s), 2 =
+/// no periodic reset at all.
+pub(crate) static PERIODIC_RESET_MODE: AtomicU8 = AtomicU8::new(0);
+/// Interval of the periodic reset in ms; 0 = PERIODIC_KEYFRAME_INTERVAL.
+pub(crate) static PERIODIC_RESET_MS: AtomicU32 = AtomicU32::new(0);
+fn periodic_reset_interval() -> Option<Duration> {
+    match PERIODIC_RESET_MS.load(Ordering::Relaxed) {
+        0 => PERIODIC_KEYFRAME_INTERVAL,
+        ms => Some(Duration::from_millis(u64::from(ms))),
+    }
+}
 /// 0.5.10: each request used to go out twice — RTCP PLI and the control
 /// channel's `videoKeyframeRequested` — and the console sometimes answered
 /// both (0.5.8/0.5.9: 1.3-1.4 IDRs per request after the natural 30 s IDR).
@@ -103,6 +117,8 @@ pub(crate) struct RtcSession<B: RtcSessionBackend> {
     recent_keyframe_requests: Vec<Instant>,
     lag_high_since: Option<Instant>,
     last_lag_flush: Option<Instant>,
+    /// 0.5.14: last periodic reset done as an encoder rebuild (mode 1).
+    last_periodic_flush: Option<Instant>,
     drops_at_last_flush: u64,
     initial_video_watchdog_started_at: Option<Instant>,
     last_initial_video_keyframe_request: Option<Instant>,
@@ -158,6 +174,7 @@ impl<B: RtcSessionBackend> RtcSession<B> {
             recent_keyframe_requests: Vec::new(),
             lag_high_since: None,
             last_lag_flush: None,
+            last_periodic_flush: None,
             drops_at_last_flush: 0,
             initial_video_watchdog_started_at: None,
             last_initial_video_keyframe_request: None,
@@ -213,14 +230,26 @@ impl<B: RtcSessionBackend> RtcSession<B> {
             eprintln!("No initial video RTP after WebRTC connected; requesting a keyframe");
             keyframe_requested = true;
         }
-        if let Some(interval) = PERIODIC_KEYFRAME_INTERVAL
+        let reset_mode = PERIODIC_RESET_MODE.load(Ordering::Relaxed);
+        if let Some(interval) = periodic_reset_interval()
+            && reset_mode != 2
             && !SUPPRESS_KEYFRAME_REQUESTS
             && self.connection_state == RTCPeerConnectionState::Connected
             && self
                 .last_keyframe_request
+                .max(self.last_periodic_flush)
                 .is_none_or(|at| now.duration_since(at) >= interval)
         {
-            keyframe_requested = true;
+            if reset_mode == 1 {
+                // Encoder rebuild instead of a PLI; counted as a flush.
+                self.last_periodic_flush = Some(now);
+                crate::streaming::video::metrics::METRICS
+                    .flushes
+                    .fetch_add(1, Ordering::Relaxed);
+                self.backend.notify_stream_flush(&mut self.peer);
+            } else {
+                keyframe_requested = true;
+            }
         }
         self.request_keyframe(keyframe_requested, now);
         // REMB-only feedback experiment: RTCP stays otherwise silent (no RR/SR),

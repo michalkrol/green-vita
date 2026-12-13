@@ -245,6 +245,14 @@ pub struct Settings {
     /// Default 0 = off.
     /// Applies at the next stream start. Edit settings.json.
     pub resolution_lever: u8,
+    /// Hidden, 0.5.14: offer AES-GCM SRTP first (0.4.0 behaviour). Default
+    /// false = AES-128-CM only. Applies at the next stream start.
+    pub srtp_gcm: bool,
+    /// Hidden, 0.5.14: periodic console reset. 0 = PLI keyframe request
+    /// (default), 1 = encoder rebuild (dimensionschanged), 2 = none.
+    pub periodic_reset_mode: u8,
+    /// Hidden, 0.5.14: periodic reset interval in ms; 0 = built-in 3000.
+    pub periodic_reset_ms: u32,
     /// 2b: direct present (own CDRAM buffers + SetFrameBuf IMMEDIATE). Default
     /// on. Turn OFF to use the SDL path so the debug HUD / latency square are
     /// visible -- that adds one frame of display latency.
@@ -313,6 +321,9 @@ impl Default for Settings {
             latency_profile: LatencyProfile::default(),
             manual_twcc_60ms: false,
             resolution_lever: 0,
+            srtp_gcm: false,
+            periodic_reset_mode: 0,
+            periodic_reset_ms: 0,
             color_profile: ColorProfile::default(),
             direct_present: true,
             swap_shoulders_and_triggers: false,
