@@ -33,6 +33,16 @@ const MIN_DECODE_INTERVAL_US: u64 = 14_000;
 const MAX_DECODE_INTERVAL_US: u64 = 20_000;
 const DEFAULT_DECODE_INTERVAL_US: u64 = 16_667;
 
+/// B4 (2026-12-13): pause after each decode while the decoder presents itself.
+/// The pacing rule (perf plan 7g) needs a gap, not a display wait: 0.4.0's
+/// retire path decoded off-display with 2 ms gaps and `hw_buffered` stayed 0.
+const PRESENT_GAP_MS: u64 = 2;
+/// Watchdog ceiling: each `hw_buffered` event after warm-up doubles the gap.
+const PRESENT_GAP_MAX_MS: u64 = 8;
+/// Frames decoded before the watchdog arms (the 5-6 startup `hw_buffered`
+/// events seen in every session are decoder warm-up, not accumulation).
+const PRESENT_WARMUP_FRAMES: u64 = 120;
+
 struct QueuedAccessUnit {
     data: Vec<u8>,
     queued_at: Instant,
@@ -267,6 +277,8 @@ fn run_decode_loop(
     // duration is chosen per-mode: DisplayClocked → 13 ms, Paced →
     // depth-scaled, PassThrough → 1 ms or 0 if idle.
     let mut decoder = Some(initial_decoder);
+    let mut present_gap_ms = PRESENT_GAP_MS;
+    let mut frames_decoded: u64 = 0;
 
     loop {
         select_biased! {
@@ -279,6 +291,35 @@ fn run_decode_loop(
             },
             recv(access_units) -> access_unit => {
                 let Ok(access_unit) = access_unit else { break };
+                // B4: decoder-owned display. Every AU is decoded into a free
+                // display buffer and put on screen at once (IMMEDIATE, tearing
+                // accepted); nothing waits for the UI or the vblank, so no
+                // backlog builds and nothing needs retiring.
+                if crate::shell::direct_present::DECODER_PRESENTS.load(Ordering::Relaxed) {
+                    let hw_before = metrics::METRICS.hw_buffered.load(Ordering::Relaxed);
+                    decode_queued_access_unit(
+                        &mut decoder,
+                        config,
+                        &generation,
+                        &latest_result,
+                        &result_ready,
+                        access_unit,
+                        &direct_output,
+                        false,
+                        None,
+                        true,
+                    );
+                    frames_decoded += 1;
+                    if frames_decoded > PRESENT_WARMUP_FRAMES
+                        && metrics::METRICS.hw_buffered.load(Ordering::Relaxed) != hw_before
+                        && present_gap_ms < PRESENT_GAP_MAX_MS
+                    {
+                        present_gap_ms *= 2;
+                        eprintln!("hw_buffered after warm-up: decode gap -> {present_gap_ms} ms");
+                    }
+                    sleep(Duration::from_millis(present_gap_ms));
+                    continue;
+                }
                 // Perf-plan stage 3c (2026-11-26): when a newer access unit is
                 // already queued, this one is stale. Decode it anyway — the
                 // H.264 reference chain must stay intact — into the
@@ -329,6 +370,7 @@ fn run_decode_loop(
                     &direct_output,
                     retire,
                     scratch,
+                    false,
                 );
                 // Stage 3c, revision 2 (2026-11-26): the retire path is kept but
                 // the pace sleep is NO LONGER skipped for retired AUs. The first
@@ -354,6 +396,7 @@ fn decode_queued_access_unit(
     direct_output: &DirectVideoOutput,
     retire: bool,
     scratch: Option<DirectVideoTargetGuard<'_>>,
+    present: bool,
 ) {
     if access_unit.generation != generation.load(Ordering::Acquire) {
         return;
@@ -377,6 +420,13 @@ fn decode_queued_access_unit(
     // the caller; the normal path locks the display ring as before.
     let direct_target = match scratch {
         Some(target) => target,
+        None if present => {
+            let Some(target) = direct_output.lock_present_target() else {
+                metrics::METRICS.skipped.fetch_add(1, Ordering::Relaxed);
+                return;
+            };
+            target
+        }
         None => {
             let Some(target) = direct_output.lock_decode_target() else {
                 // Do not decode until the renderer has registered its two GXM textures. There is no
@@ -411,6 +461,38 @@ fn decode_queued_access_unit(
                 // texture guard drops without publish, so the slot stays
                 // free — while the decoder's reference state stays correct.
                 metrics::METRICS.au_scratch.fetch_add(1, Ordering::Relaxed);
+            } else if present {
+                // B4: on screen now, from this thread. The state lock is still
+                // held, so the surface cannot free the buffer underneath.
+                let t = direct_target.target;
+                crate::shell::direct_present::present_target(
+                    t.ptr,
+                    t.pitch,
+                    4,
+                    0,
+                    direct_output.width,
+                    direct_output.height,
+                );
+                let (texture_index, generation) = direct_target.mark_presented();
+                metrics::METRICS.decoded.fetch_add(1, Ordering::Relaxed);
+                metrics::METRICS.presented.fetch_add(1, Ordering::Relaxed);
+                metrics::METRICS.display_pickup_us.store(0, Ordering::Relaxed);
+                let pipeline_age_us = access_unit.queued_at.elapsed().as_micros() as u64;
+                metrics::METRICS
+                    .pipeline_age_us
+                    .store(pipeline_age_us, Ordering::Relaxed);
+                metrics::METRICS
+                    .pipeline_age_max_us
+                    .fetch_max(pipeline_age_us, Ordering::Relaxed);
+                publish_result(
+                    latest_result,
+                    result_ready,
+                    Ok(DecodedFrame {
+                        texture_index,
+                        generation,
+                        published_at: Instant::now(),
+                    }),
+                );
             } else {
                 metrics::METRICS.decoded.fetch_add(1, Ordering::Relaxed);
                 let (texture_index, generation) = direct_target.publish();
