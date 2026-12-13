@@ -420,7 +420,6 @@ fn run_decode_loop(
                 } else {
                     drain::MODE_OFF
                 };
-                let slots = drain::output_slots(mode);
                 // B4: decoder-owned display. Every AU is decoded into a free
                 // display buffer and put on screen at once (IMMEDIATE, tearing
                 // accepted); nothing waits for the UI or the vblank, so no
@@ -439,7 +438,6 @@ fn run_decode_loop(
                         None,
                         true,
                         drain_method,
-                        slots,
                     );
                     let drained = observe_decode(&mut policy, &report, &mut logged_depth);
                     if drained {
@@ -582,7 +580,6 @@ fn run_decode_loop(
                     scratch,
                     false,
                     drain_method,
-                    slots,
                 );
                 observe_decode(&mut policy, &report, &mut logged_depth);
                 // Stage 3c, revision 2 (2026-11-26): the retire path is kept but
@@ -608,13 +605,12 @@ fn decode_queued_access_unit(
     generation: &AtomicU64,
     latest_result: &Mutex<Option<DecodeResult>>,
     result_ready: &tokio::sync::Notify,
-    mut access_unit: QueuedAccessUnit,
+    access_unit: QueuedAccessUnit,
     direct_output: &DirectVideoOutput,
     retire: bool,
     scratch: Option<DirectVideoTargetGuard<'_>>,
     present: bool,
     drain_method: u8,
-    slots: usize,
 ) -> DecodeReport {
     let mut report = DecodeReport::default();
     if access_unit.generation != generation.load(Ordering::Acquire) {
@@ -667,7 +663,7 @@ fn decode_queued_access_unit(
     // 0.5.16 drain: empty the decoder right before this IDR (its held
     // pictures are discarded unseen). A decoder created just now is empty.
     if drain_method != drain::MODE_OFF && !report.recreated {
-        report.drained = drain_decoder(decoder, config, drain_method);
+        report.drained = drain_decoder(decoder, config);
         if decoder.is_none() {
             publish_result(
                 latest_result,
@@ -678,19 +674,9 @@ fn decode_queued_access_unit(
         }
     }
 
-    // 0.5.18 hidden experiment: rewrite the SPS level so the decoder sizes
-    // a smaller reference buffer (it holds exactly 5 pictures at 3.2/720p).
-    let sps_level = drain::SPS_LEVEL.load(Ordering::Relaxed);
-    if sps_level != 0
-        && let Some(original) = drain::patch_sps_level(&mut access_unit.data, sps_level)
-        && original != sps_level
-    {
-        drain::note(|| format!("sps level {original} -> {sps_level}"));
-    }
-
     // Measure the hardware call and contain an unexpected decoder panic inside its worker.
     let decode_started_at = Instant::now();
-    let mut decode_result = decode_caught(decoder, &access_unit.data, direct_target.target, slots);
+    let mut decode_result = decode_caught(decoder, &access_unit.data, direct_target.target);
     if report.drained == Some(drain::MODE_RESTART) && !matches!(decode_result, Ok(Ok(_))) {
         // The restarted decoder refused the IDR: rebuild it and decode the IDR
         // again rather than lose it (a lost IDR freezes until the next one).
@@ -699,9 +685,8 @@ fn decode_queued_access_unit(
         match HwVideoDecoder::new(config) {
             Ok(new_decoder) => {
                 *decoder = Some(new_decoder);
-                report.drained = Some(drain::MODE_RECREATE);
-                decode_result =
-                    decode_caught(decoder, &access_unit.data, direct_target.target, slots);
+                report.drained = Some(drain::METHOD_REBUILD);
+                decode_result = decode_caught(decoder, &access_unit.data, direct_target.target);
             }
             Err(error) => {
                 publish_result(
@@ -723,13 +708,8 @@ fn decode_queued_access_unit(
     }
 
     match decode_result {
-        Ok(Ok(status @ DecodeStatus::Picture { extra, .. })) => {
+        Ok(Ok(status @ DecodeStatus::Picture)) => {
             report.status = Some(status);
-            if extra > 0 {
-                metrics::METRICS
-                    .dec_extra
-                    .fetch_add(u64::from(extra), Ordering::Relaxed);
-            }
             if retire {
                 // Stage 3: the picture is stale (a newer access unit was
                 // queued behind it). It is retired before display — the
@@ -815,28 +795,19 @@ fn decode_caught(
     decoder: &mut Option<HwVideoDecoder>,
     data: &[u8],
     target: VideoTextureTarget,
-    slots: usize,
 ) -> std::thread::Result<Result<DecodeStatus>> {
     catch_unwind(AssertUnwindSafe(|| {
-        decoder
-            .as_mut()
-            .expect("decoder present")
-            .decode(data, target, slots)
+        decoder.as_mut().expect("decoder present").decode(data, target)
     }))
 }
 
-/// Empties the decoder before an IDR. Method 1 (0.5.18) = delete and
-/// recreate the handle in place, falling back to a full rebuild when that
-/// fails; 2 = full rebuild (library + memory, ~208 ms on device). Returns
-/// the method that took effect; leaves `decoder` None only when the rebuild
-/// failed.
-fn drain_decoder(
-    decoder: &mut Option<HwVideoDecoder>,
-    config: DecoderConfig,
-    method: u8,
-) -> Option<u8> {
+/// Empties the decoder before an IDR: delete and recreate the handle in
+/// place (0.5.18, ~55 ms), falling back to a full rebuild (library + memory,
+/// ~208 ms) when that fails. Returns the method that took effect; leaves
+/// `decoder` None only when the rebuild failed.
+fn drain_decoder(decoder: &mut Option<HwVideoDecoder>, config: DecoderConfig) -> Option<u8> {
     let started_at = Instant::now();
-    if method == drain::MODE_RESTART {
+    {
         let result = catch_unwind(AssertUnwindSafe(|| {
             decoder
                 .as_mut()
@@ -861,7 +832,7 @@ fn drain_decoder(
             let took_us = started_at.elapsed().as_micros();
             drain::note(|| format!("drain: rebuilt, {took_us} us"));
             metrics::METRICS.dec_drains.fetch_add(1, Ordering::Relaxed);
-            Some(drain::MODE_RECREATE)
+            Some(drain::METHOD_REBUILD)
         }
         Err(error) => {
             drain::note(|| format!("drain: rebuild failed: {error:#}"));
@@ -870,8 +841,8 @@ fn drain_decoder(
     }
 }
 
-/// 0.5.16: feeds one decode into the drain policy, keeps `dec_lag` current
-/// and logs depth changes. Returns `true` when a drain ran before this AU.
+/// 0.5.16: feeds one decode into the drain policy, keeps `dec_lag` (held
+/// pictures) current and logs depth changes. Returns `true` when a drain ran before this AU.
 fn observe_decode(
     policy: &mut DrainPolicy,
     report: &DecodeReport,
@@ -890,24 +861,18 @@ fn observe_decode(
     }
     match report.status {
         Some(DecodeStatus::Parked) => policy.on_parked(now),
-        Some(DecodeStatus::Picture { lag, extra }) => {
-            metrics::METRICS
-                .dec_lag
-                .store(lag.map_or(-1, i64::from), Ordering::Relaxed);
-            if let Some(floor) = policy.on_picture(lag) {
+        Some(DecodeStatus::Picture) => {
+            if let Some(floor) = policy.on_picture() {
                 drain::note(|| format!("floor={floor}"));
-            }
-            if extra > 0 {
-                drain::note(|| format!("multi: {extra} older picture(s) out, lag={lag:?}"));
             }
         }
         None => {}
     }
     let depth = policy.depth();
+    metrics::METRICS.dec_lag.store(i64::from(depth), Ordering::Relaxed);
     if *logged_depth != Some(depth) {
         *logged_depth = Some(depth);
-        let source = if policy.lag().is_some() { "pts" } else { "parks" };
-        drain::note(|| format!("depth={depth} src={source}"));
+        drain::note(|| format!("depth={depth}"));
     }
     if policy.poll(now) {
         drain::DRAIN_KEYFRAME_REQUEST.store(true, Ordering::Relaxed);

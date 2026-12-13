@@ -6,40 +6,13 @@ use anyhow::{Result, bail};
 use std::os::raw::c_void;
 use vitasdk_sys::*;
 
-// 0.5.19 (from 0.4.3): exported by SceVideodecLowDelayUser (NID 0x6354EEFF),
-// not by SceVideodecUser, whose SDK stub resolves to NULL on device. build.rs
-// assembles vita-stubs/SceVideodecLowDelayUser.S under a renamed symbol.
-#[cfg(target_os = "vita")]
-unsafe extern "C" {
-    #[link_name = "sceAvcdecSetLowDelayModeNongameapp_ld"]
-    fn sceAvcdecSetLowDelayModeNongameapp(codec: SceVideodecType, mode: i32) -> i32;
-}
-
-#[cfg(target_os = "vita")]
-fn set_low_delay_mode(mode: i32) -> i32 {
-    unsafe { sceAvcdecSetLowDelayModeNongameapp(SCE_VIDEODEC_TYPE_HW_AVCDEC, mode) }
-}
-
-/// Host builds have no decoder library.
-#[cfg(not(target_os = "vita"))]
-fn set_low_delay_mode(_mode: i32) -> i32 {
-    -1
-}
-
-/// Most output slots a decode call may offer (drain mode 3).
-const MAX_OUTPUT_SLOTS: usize = 4;
-
 /// Result of one `decode` call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DecodeStatus {
     /// The decoder accepted the AU and returned no picture (`hw_buffered`).
     Parked,
-    /// A picture was written to the target. `lag` = how many AUs were fed
-    /// after the one whose picture this is (0 = this AU's own picture), read
-    /// back from the pts tag; `None` if the decoder did not echo the tag.
-    /// `extra` = older pictures handed out in the same call and overwritten
-    /// (only with more than one output slot).
-    Picture { lag: Option<u32>, extra: u32 },
+    /// A picture was written to the target.
+    Picture,
 }
 
 // The idea of reducing the reference frames came from MattKC on his Vanilla project
@@ -74,18 +47,6 @@ impl AvcdecLibrary {
                 );
             }
         };
-
-        // 0.5.21 hidden `low_delay_mode` (< 0 = not called, default). Called
-        // BEFORE sceVideodecInitLibrary, as Vita Moonlight 1.0.0 does
-        // (vita_init.cpp: SetLowDelayModeNongameapp(HW_AVCDEC, 0) then
-        // InitLibrary). 0.5.19 called it after init: mode 0 returned 0 but
-        // the decoder still held 5 pictures; mode 1 returned 0x80620002.
-        let low_delay = super::drain::LOW_DELAY_MODE.load(std::sync::atomic::Ordering::Relaxed);
-        if low_delay >= 0 {
-            let ret = set_low_delay_mode(low_delay);
-            super::drain::LOW_DELAY_RET.store(i64::from(ret), std::sync::atomic::Ordering::Relaxed);
-            super::drain::note(|| format!("low delay mode {low_delay} (before init): ret {ret:#x}"));
-        }
 
         let init_info = SceVideodecQueryInitInfoHwAvcdec {
             size: size_of::<SceVideodecQueryInitInfoHwAvcdec>() as u32,
@@ -157,10 +118,6 @@ pub struct HwVideoDecoder {
     /// Bytes per output pixel; divides the SDL texture byte pitch into the
     /// pixel pitch the decoder expects on `framePitch`.
     bytes_per_pixel: u32,
-    /// 0.5.16: pts tag of the next AU (starts at 1; 0 and 0xFFFFFFFF mean
-    /// "not echoed"). The output picture carries its AU's tag, so the
-    /// difference is the number of AUs parked inside the decoder.
-    next_pts: u32,
 }
 
 impl HwVideoDecoder {
@@ -218,45 +175,26 @@ impl HwVideoDecoder {
                 height: config.output_height,
                 pixel_format,
                 bytes_per_pixel,
-                next_pts: 1,
             })
         }
     }
 
-    /// Decodes one Access Unit. `Parked` if the hardware kept it without
-    /// producing a picture; `Picture` carries the decoder lag read back from
-    /// the pts tag (0.5.16). `slots` > 1 lets one call hand out several
-    /// pictures; all go into the same buffer, oldest first, so the newest is
-    /// written last and is what the buffer holds afterwards.
+    /// Decodes one Access Unit into `direct_target`. `Parked` if the hardware
+    /// kept it without producing a picture (sceAvcdec hands out at most one
+    /// picture per call, so a parked picture stays parked until the decoder
+    /// is restarted -- see `drain`).
     pub fn decode(
         &mut self,
         access_unit: &[u8],
         direct_target: VideoTextureTarget,
-        slots: usize,
     ) -> Result<DecodeStatus> {
-        let slots = slots.clamp(1, MAX_OUTPUT_SLOTS);
-        let pts = self.next_pts;
-        self.next_pts = match self.next_pts.wrapping_add(1) {
-            0 | 0xFFFF_FFFF => 1,
-            next => next,
+        let no_timestamp = SceVideodecTimeStamp {
+            upper: 0xFFFFFFFF,
+            lower: 0xFFFFFFFF,
         };
-        let tagged = super::drain::PTS_TAGS.load(std::sync::atomic::Ordering::Relaxed);
         let au = SceAvcdecAu {
-            pts: if tagged {
-                SceVideodecTimeStamp {
-                    upper: 0,
-                    lower: pts,
-                }
-            } else {
-                SceVideodecTimeStamp {
-                    upper: 0xFFFFFFFF,
-                    lower: 0xFFFFFFFF,
-                }
-            },
-            dts: SceVideodecTimeStamp {
-                upper: 0xFFFFFFFF,
-                lower: 0xFFFFFFFF,
-            },
+            pts: no_timestamp,
+            dts: no_timestamp,
             es: SceAvcdecBuf {
                 pBuf: access_unit.as_ptr() as *mut c_void,
                 size: access_unit.len() as u32,
@@ -273,33 +211,21 @@ impl HwVideoDecoder {
             );
         }
 
-        let mut pictures: [SceAvcdecPicture; MAX_OUTPUT_SLOTS] =
-            std::array::from_fn(|_| self.picture_template(output_ptr, output_pitch));
-        let mut pointers: [*mut SceAvcdecPicture; MAX_OUTPUT_SLOTS] =
-            [std::ptr::null_mut(); MAX_OUTPUT_SLOTS];
-        for (slot, picture) in pointers.iter_mut().zip(pictures.iter_mut()) {
-            *slot = std::ptr::from_mut(picture);
-        }
+        let mut picture = self.picture_template(output_ptr, output_pitch);
+        let mut picture_ptr = std::ptr::from_mut(&mut picture);
         let mut array_picture = SceAvcdecArrayPicture {
             numOfOutput: 0,
-            numOfElm: slots as u32,
-            pPicture: pointers.as_mut_ptr(),
+            numOfElm: 1,
+            pPicture: &mut picture_ptr,
         };
 
         let ret = unsafe { sceAvcdecDecode(&self.decoder.ctrl, &au, &mut array_picture) };
         if ret < 0 {
             bail!("sceAvcdecDecode failed: {ret:#x}");
         }
-        let out = array_picture.numOfOutput.min(slots as u32);
-        if out == 0 {
+        if array_picture.numOfOutput == 0 {
             return Ok(DecodeStatus::Parked);
         }
-        let picture = &pictures[out as usize - 1];
-        let lag = if tagged {
-            picture_lag(pts, picture.info.pts.upper, picture.info.pts.lower)
-        } else {
-            None
-        };
 
         // `framePitch` is in pixels. Validate the complete byte size before trusting the
         // decoder-provided pitch to write into the SDL texture.
@@ -319,10 +245,7 @@ impl HwVideoDecoder {
                 output_capacity
             );
         }
-        Ok(DecodeStatus::Picture {
-            lag,
-            extra: out - 1,
-        })
+        Ok(DecodeStatus::Picture)
     }
 
     /// 0.5.18: empties the decoder by deleting and recreating only its
@@ -373,33 +296,6 @@ impl HwVideoDecoder {
             // SAFETY: plain C struct; all-zero is a valid "no info" value.
             info: unsafe { std::mem::zeroed() },
         }
-    }
-}
-
-/// 0.5.16: AUs fed after the one whose picture came out. `fed` is the tag of
-/// the AU just decoded; `(upper, lower)` the tag on the output picture.
-/// `None` when the decoder did not echo a tag we issued.
-pub(crate) fn picture_lag(fed: u32, upper: u32, lower: u32) -> Option<u32> {
-    if upper != 0 || lower == 0 || lower == 0xFFFF_FFFF {
-        return None;
-    }
-    let lag = fed.wrapping_sub(lower);
-    // Tags wrap after ~2.3 years at 60 fps; anything this large is garbage.
-    (lag < 1_000_000).then_some(lag)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::picture_lag;
-
-    #[test]
-    fn picture_lag_reads_parked_depth_and_rejects_untagged() {
-        assert_eq!(picture_lag(10, 0, 10), Some(0));
-        assert_eq!(picture_lag(10, 0, 3), Some(7));
-        assert_eq!(picture_lag(10, 0, 0), None);
-        assert_eq!(picture_lag(10, 0xFFFF_FFFF, 0xFFFF_FFFF), None);
-        assert_eq!(picture_lag(10, 1, 3), None);
-        assert_eq!(picture_lag(3, 0, 10), None);
     }
 }
 

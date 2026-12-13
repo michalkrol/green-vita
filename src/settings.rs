@@ -253,20 +253,10 @@ pub struct Settings {
     /// Hidden, 0.5.15: latency-probe button. 0 = Xbox/guide (default),
     /// 1 = Menu (in-game pause menu; includes the game's render queue).
     pub probe_button: u8,
-    /// Hidden, 0.5.16: decoder drain (streaming::video::drain). 0 = off
-    /// (dec_lag readout only, default), 1 = restart the decoder handle in
-    /// place before an IDR (0.5.18), 2 = rebuild the whole decoder before an
-    /// IDR, 3 = up to 4 output pictures per decode call. Applies at the next
-    /// stream start. Edit settings.json.
+    /// Hidden: decoder drain (streaming::video::drain). 1 = restart the
+    /// decoder handle in place before an IDR when it holds extra pictures
+    /// (default), 0 = off. Applies at the next stream start.
     pub decoder_drain: u8,
-    /// Hidden, 0.5.18: rewrite the SPS level_idc to this value before
-    /// decoding (0 = untouched; e.g. 30 = level 3.0). Applies at the next
-    /// stream start.
-    pub sps_level: u8,
-    /// Hidden, 0.5.19: sceAvcdecSetLowDelayModeNongameapp mode passed after
-    /// decoder library init; -1 = not called (default). Applies at the next
-    /// stream start.
-    pub low_delay_mode: i32,
     /// Hidden, 0.5.23: burst handling (streaming::video::worker). 1 = on
     /// (default): an IDR supersedes everything queued ahead of it and is
     /// never rejected; a decode-queue overflow freezes on the last picture
@@ -279,10 +269,6 @@ pub struct Settings {
     /// pacing gap (catch-up); 0 = 6 AUs, catch-up only after a 500 ms
     /// standing backlog (default, the 0.5.27 behaviour). Next stream start.
     pub burst_queue: u8,
-    /// Hidden, 0.5.17: tag AU pts with sequence numbers for the dec_lag
-    /// readout. Default false (suspected of halving decode throughput in
-    /// 0.5.16). Applies at the next stream start.
-    pub decoder_pts: bool,
     /// 2b: direct present (own CDRAM buffers + SetFrameBuf IMMEDIATE). Default
     /// on. Turn OFF to use the SDL path so the debug HUD / latency square are
     /// visible -- that adds one frame of display latency.
@@ -355,9 +341,6 @@ impl Default for Settings {
             periodic_reset_ms: 0,
             probe_button: 0,
             decoder_drain: 1,
-            decoder_pts: false,
-            sps_level: 0,
-            low_delay_mode: -1,
             burst_policy: 1,
             burst_queue: 0,
             color_profile: ColorProfile::default(),

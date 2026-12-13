@@ -143,12 +143,6 @@ impl App {
         crate::streaming::video::drain::DECODER_DRAIN
             .store(self.settings.decoder_drain, std::sync::atomic::Ordering::Relaxed);
         eprintln!("decoder drain mode: {}", self.settings.decoder_drain);
-        crate::streaming::video::drain::PTS_TAGS
-            .store(self.settings.decoder_pts, std::sync::atomic::Ordering::Relaxed);
-        crate::streaming::video::drain::SPS_LEVEL
-            .store(self.settings.sps_level, std::sync::atomic::Ordering::Relaxed);
-        crate::streaming::video::drain::LOW_DELAY_MODE
-            .store(self.settings.low_delay_mode, std::sync::atomic::Ordering::Relaxed);
         crate::streaming::video::worker::BURST_POLICY
             .store(self.settings.burst_policy, std::sync::atomic::Ordering::Relaxed);
         crate::streaming::video::worker::BURST_QUEUE
