@@ -318,6 +318,7 @@ fn run_decode_loop(
             },
             recv(access_units) -> access_unit => {
                 let Ok(access_unit) = access_unit else { break };
+                let loop_started_at = Instant::now();
                 let mode = drain::DECODER_DRAIN.load(Ordering::Relaxed);
                 if mode != policy.mode() {
                     policy = DrainPolicy::new(mode);
@@ -374,6 +375,9 @@ fn run_decode_loop(
                         present_gap_ms
                     };
                     sleep(Duration::from_millis(gap_ms));
+                    metrics::METRICS
+                        .dec_loop_max_us
+                        .fetch_max(loop_started_at.elapsed().as_micros() as u64, Ordering::Relaxed);
                     continue;
                 }
                 // Perf-plan stage 3c (2026-11-26): when a newer access unit is
@@ -440,6 +444,9 @@ fn run_decode_loop(
                 // decode keeps the decoder gated by the display while still
                 // retiring stale pictures without publishing them.
                 sleep(scheduler.yield_after_decode(access_units.len()));
+                metrics::METRICS
+                    .dec_loop_max_us
+                    .fetch_max(loop_started_at.elapsed().as_micros() as u64, Ordering::Relaxed);
             }
         }
     }
@@ -483,6 +490,7 @@ fn decode_queued_access_unit(
 
     // Stage 3: a stale frame arrives with its scratch texture pre-locked by
     // the caller; the normal path locks the display ring as before.
+    let lock_started_at = Instant::now();
     let direct_target = match scratch {
         Some(target) => target,
         None if present => {
@@ -502,6 +510,10 @@ fn decode_queued_access_unit(
             target
         }
     };
+    metrics::METRICS
+        .dec_lock_max_us
+        .fetch_max(lock_started_at.elapsed().as_micros() as u64, Ordering::Relaxed);
+
     // 0.5.16 drain: empty the decoder right before this IDR, into the buffer
     // the IDR is decoded into next, so the stale pictures are never shown. A
     // decoder created just now is empty already.
@@ -542,10 +554,11 @@ fn decode_queued_access_unit(
             }
         }
     }
-    metrics::METRICS.decode_us.store(
-        decode_started_at.elapsed().as_micros() as u64,
-        Ordering::Relaxed,
-    );
+    let decode_call_us = decode_started_at.elapsed().as_micros() as u64;
+    metrics::METRICS.decode_us.store(decode_call_us, Ordering::Relaxed);
+    metrics::METRICS
+        .dec_call_max_us
+        .fetch_max(decode_call_us, Ordering::Relaxed);
     if access_unit.generation != generation.load(Ordering::Acquire) {
         return report;
     }

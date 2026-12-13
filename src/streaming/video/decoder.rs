@@ -205,10 +205,18 @@ impl HwVideoDecoder {
             0 | 0xFFFF_FFFF => 1,
             next => next,
         };
+        let tagged = super::drain::PTS_TAGS.load(std::sync::atomic::Ordering::Relaxed);
         let au = SceAvcdecAu {
-            pts: SceVideodecTimeStamp {
-                upper: 0,
-                lower: pts,
+            pts: if tagged {
+                SceVideodecTimeStamp {
+                    upper: 0,
+                    lower: pts,
+                }
+            } else {
+                SceVideodecTimeStamp {
+                    upper: 0xFFFFFFFF,
+                    lower: 0xFFFFFFFF,
+                }
             },
             dts: SceVideodecTimeStamp {
                 upper: 0xFFFFFFFF,
@@ -252,7 +260,11 @@ impl HwVideoDecoder {
             return Ok(DecodeStatus::Parked);
         }
         let picture = &pictures[out as usize - 1];
-        let lag = picture_lag(pts, picture.info.pts.upper, picture.info.pts.lower);
+        let lag = if tagged {
+            picture_lag(pts, picture.info.pts.upper, picture.info.pts.lower)
+        } else {
+            None
+        };
 
         // `framePitch` is in pixels. Validate the complete byte size before trusting the
         // decoder-provided pitch to write into the SDL texture.

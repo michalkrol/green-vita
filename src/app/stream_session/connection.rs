@@ -147,6 +147,8 @@ impl App {
         crate::streaming::video::drain::DECODER_DRAIN
             .store(self.settings.decoder_drain, std::sync::atomic::Ordering::Relaxed);
         eprintln!("decoder drain mode: {}", self.settings.decoder_drain);
+        crate::streaming::video::drain::PTS_TAGS
+            .store(self.settings.decoder_pts, std::sync::atomic::Ordering::Relaxed);
         // Latency profile (item 15): settings → stream start → the decode
         // bank admission limit (Fast = shallow, Smooth = deep).
         crate::streaming::video::worker::LATENCY_PROFILE.store(

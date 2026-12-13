@@ -29,6 +29,11 @@ pub(crate) const MODE_MULTI: u8 = 3;
 
 /// Hidden `decoder_drain` setting, stored at stream start.
 pub(crate) static DECODER_DRAIN: AtomicU8 = AtomicU8::new(MODE_OFF);
+/// 0.5.17: tag AU pts with sequence numbers (the `dec_lag` readout). Off by
+/// default: the first 0.5.16 session (tags on) decoded only ~30 fps with the
+/// call itself still ~2.3 ms; this switch A/Bs whether the tags cause it.
+/// Without tags `dec_lag` is -1 and the drain policy counts parks instead.
+pub(crate) static PTS_TAGS: AtomicBool = AtomicBool::new(false);
 /// Set by the decode thread while a drain waits for an IDR; the RTC pump
 /// turns it into a keyframe request.
 pub(crate) static DRAIN_KEYFRAME_REQUEST: AtomicBool = AtomicBool::new(false);

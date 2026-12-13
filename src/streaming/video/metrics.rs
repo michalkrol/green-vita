@@ -143,6 +143,12 @@ pub(crate) struct MetricsSnapshot {
     pub(crate) dec_lag: i64,
     pub(crate) dec_drains: u64,
     pub(crate) dec_extra: u64,
+    // 0.5.17 decode-loop timing, per-second maxima in us: the decode call,
+    // the wait for the output target lock, one whole loop iteration (AU
+    // received -> ready for the next, including the pause).
+    pub(crate) dec_call_max_us: u64,
+    pub(crate) dec_lock_max_us: u64,
+    pub(crate) dec_loop_max_us: u64,
 }
 
 pub(crate) struct VideoMetrics {
@@ -275,6 +281,9 @@ pub(crate) struct VideoMetrics {
     pub(crate) dec_lag: AtomicI64,
     pub(crate) dec_drains: AtomicU64,
     pub(crate) dec_extra: AtomicU64,
+    pub(crate) dec_call_max_us: AtomicU64,
+    pub(crate) dec_lock_max_us: AtomicU64,
+    pub(crate) dec_loop_max_us: AtomicU64,
 }
 
 pub(crate) static METRICS: VideoMetrics = VideoMetrics {
@@ -392,6 +401,9 @@ pub(crate) static METRICS: VideoMetrics = VideoMetrics {
     dec_lag: AtomicI64::new(-1),
     dec_drains: AtomicU64::new(0),
     dec_extra: AtomicU64::new(0),
+    dec_call_max_us: AtomicU64::new(0),
+    dec_lock_max_us: AtomicU64::new(0),
+    dec_loop_max_us: AtomicU64::new(0),
 };
 
 
@@ -619,6 +631,9 @@ pub(crate) fn drain_metrics() -> MetricsSnapshot {
         dec_lag: METRICS.dec_lag.load(Ordering::Relaxed),
         dec_drains: METRICS.dec_drains.swap(0, Ordering::Relaxed),
         dec_extra: METRICS.dec_extra.swap(0, Ordering::Relaxed),
+        dec_call_max_us: METRICS.dec_call_max_us.swap(0, Ordering::Relaxed),
+        dec_lock_max_us: METRICS.dec_lock_max_us.swap(0, Ordering::Relaxed),
+        dec_loop_max_us: METRICS.dec_loop_max_us.swap(0, Ordering::Relaxed),
     }
 }
 
@@ -718,6 +733,9 @@ pub(crate) fn reset_session_metrics() {
     METRICS.dec_lag.store(-1, Ordering::Relaxed);
     METRICS.dec_drains.store(0, Ordering::Relaxed);
     METRICS.dec_extra.store(0, Ordering::Relaxed);
+    METRICS.dec_call_max_us.store(0, Ordering::Relaxed);
+    METRICS.dec_lock_max_us.store(0, Ordering::Relaxed);
+    METRICS.dec_loop_max_us.store(0, Ordering::Relaxed);
 }
 
     /// Flush the RAM-buffered metrics CSV log to disk once at session end.

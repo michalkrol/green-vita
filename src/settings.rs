@@ -262,6 +262,10 @@ pub struct Settings {
     /// IDR, 3 = up to 4 output pictures per decode call. Applies at the next
     /// stream start. Edit settings.json.
     pub decoder_drain: u8,
+    /// Hidden, 0.5.17: tag AU pts with sequence numbers for the dec_lag
+    /// readout. Default false (suspected of halving decode throughput in
+    /// 0.5.16). Applies at the next stream start.
+    pub decoder_pts: bool,
     /// 2b: direct present (own CDRAM buffers + SetFrameBuf IMMEDIATE). Default
     /// on. Turn OFF to use the SDL path so the debug HUD / latency square are
     /// visible -- that adds one frame of display latency.
@@ -335,6 +339,7 @@ impl Default for Settings {
             periodic_reset_ms: 0,
             probe_button: 0,
             decoder_drain: 0,
+            decoder_pts: false,
             color_profile: ColorProfile::default(),
             direct_present: true,
             swap_shoulders_and_triggers: false,
