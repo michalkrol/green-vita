@@ -420,6 +420,7 @@ async fn run_session<B: super::session::RtcSessionBackend>(
             }
             _ = session.video.decoder.result_ready.notified() => {}
             _ = GAMEPAD_READY.notified() => {}
+            _ = super::transport::RX_READY.notified() => {}
             _ = tokio::time::sleep(PUMP_SLEEP) => {}
         }
     }

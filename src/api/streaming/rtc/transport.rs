@@ -12,6 +12,19 @@ use std::thread;
 use std::time::{Duration, Instant};
 use tokio::net::UdpSocket;
 
+/// 0.5.11 (2026-12-13): wakes the RTC worker the moment `rtc-recv` queues a
+/// datagram, instead of at the worker's next 1 ms PUMP_SLEEP tick. One
+/// streaming session at a time, so a process-wide Notify is enough.
+pub(crate) static RX_READY: std::sync::LazyLock<tokio::sync::Notify> =
+    std::sync::LazyLock::new(tokio::sync::Notify::new);
+
+/// 0.5.11: `rtc-recv` polls a non-blocking fd (it shares O_NONBLOCK with the
+/// async twin). Within RX_BURST_WINDOW of the last datagram (a frame's packet
+/// burst) it polls every RX_BURST_POLL; when idle it keeps the 1 ms sleep.
+const RX_BURST_WINDOW: Duration = Duration::from_millis(4);
+const RX_BURST_POLL: Duration = Duration::from_micros(250);
+const RX_IDLE_POLL: Duration = Duration::from_millis(1);
+
 /// A datagram captured by the dedicated receive thread together with its true
 /// wire-arrival instant.
 struct CapturedDatagram {
@@ -219,6 +232,7 @@ impl RtcTransport {
                 // of the socket; the largest poll-to-poll interval is reported
                 // as rx_gap_max_us (how long this thread went unscheduled).
                 let mut last_poll_at = Instant::now();
+                let mut last_datagram_at: Option<Instant> = None;
                 loop {
                     {
                         let now = Instant::now();
@@ -273,6 +287,8 @@ impl RtcTransport {
                             if tx.send(datagram).is_err() {
                                 break;
                             }
+                            last_datagram_at = Some(at);
+                            RX_READY.notify_one();
                         }
                         Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                             if drained_since_idle > 0 {
@@ -281,7 +297,9 @@ impl RtcTransport {
                                     .fetch_max(drained_since_idle, Ordering::Relaxed);
                                 drained_since_idle = 0;
                             }
-                            thread::sleep(Duration::from_millis(1));
+                            let in_burst = last_datagram_at
+                                .is_some_and(|at| at.elapsed() < RX_BURST_WINDOW);
+                            thread::sleep(if in_burst { RX_BURST_POLL } else { RX_IDLE_POLL });
                         }
                         Err(error) => {
                             eprintln!("WebRTC receive thread stopped: {error}");
