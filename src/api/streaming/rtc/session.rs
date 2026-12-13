@@ -39,18 +39,8 @@ pub(crate) fn last_idr_age_ms() -> Option<u128> {
 const KEYFRAME_STORM_WINDOW: Duration = Duration::from_secs(4);
 const KEYFRAME_STORM_THRESHOLD: usize = 3;
 const KEYFRAME_STORM_COOLDOWN: Duration = Duration::from_millis(2000);
-/// 0.5.10: each request used to go out twice — RTCP PLI and the control
-/// channel's `videoKeyframeRequested` — and the console sometimes answered
-/// both (0.5.8/0.5.9: 1.3-1.4 IDRs per request after the natural 30 s IDR).
-/// Only the PLI is sent now: it is what the browser client uses (38 per
-/// session, chrome-dumps/README.md) and each PLI forces an IDR. Set true to
-/// restore the control-channel message.
-const KEYFRAME_VIA_CONTROL_CHANNEL: bool = false;
 const INITIAL_VIDEO_GRACE: Duration = Duration::from_millis(500);
 const INITIAL_VIDEO_KEYFRAME_INTERVAL: Duration = Duration::from_millis(500);
-/// When true, no keyframe requests are sent (initial watchdog, recovery PLI).
-/// Expect prolonged decode artifacts; resyncs wait for the console's own GOP IDR.
-const SUPPRESS_KEYFRAME_REQUESTS: bool = false;
 
 pub(crate) struct RtcSessionConfig {
     pub stun_server: &'static str,
@@ -77,7 +67,6 @@ pub(crate) trait RtcSessionBackend {
     );
     fn send_gamepad_frame(&mut self, peer: &mut RTCPeerConnection, frame: GamepadFrame) -> bool;
     fn send_pointer_event(&mut self, peer: &mut RTCPeerConnection, event: PointerEvent);
-    fn notify_keyframe_requested(&mut self, peer: &mut RTCPeerConnection);
     /// Provider hook to force a console-side stream/encoder reconfiguration.
     fn server_video_size(&self) -> Option<(u32, u32)>;
     /// Optional provider-specific HUD suffix (handshake/input state etc.).
@@ -204,7 +193,7 @@ impl<B: RtcSessionBackend> RtcSession<B> {
         {
             let _ = self.peer.handle_timeout(now);
         }
-        if !SUPPRESS_KEYFRAME_REQUESTS && self.initial_video_keyframe_due(now) {
+        if self.initial_video_keyframe_due(now) {
             eprintln!("No initial video RTP after WebRTC connected; requesting a keyframe");
             keyframe_requested = true;
         }
@@ -219,7 +208,6 @@ impl<B: RtcSessionBackend> RtcSession<B> {
         // REMB-only feedback experiment: RTCP stays otherwise silent (no RR/SR),
         // but browsers continuously refresh the console's bandwidth estimate and
         // stay smooth; every prior REMB test was confounded by NACK/loss loops.
-        self.video.send_remb(&mut self.peer, now);
         self.video.send_twcc(&mut self.peer, now);
         self.video.send_rr(&mut self.peer, now);
         self.video.send_nack(&mut self.peer, now);
@@ -345,7 +333,7 @@ impl<B: RtcSessionBackend> RtcSession<B> {
         }
         let urgent = KEYFRAME_URGENT.swap(false, Ordering::Relaxed) || self.keyframe_deferred_urgent;
         let requested = requested || self.keyframe_deferred;
-        if !requested || SUPPRESS_KEYFRAME_REQUESTS {
+        if !requested {
             return;
         }
         if let Some(age_ms) = last_idr_age_ms()
@@ -391,9 +379,9 @@ impl<B: RtcSessionBackend> RtcSession<B> {
         crate::streaming::video::metrics::METRICS
             .kf_req
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        if KEYFRAME_VIA_CONTROL_CHANNEL {
-            self.backend.notify_keyframe_requested(&mut self.peer);
-        }
+        // Only the RTCP PLI (0.5.10): the control channel's
+        // `videoKeyframeRequested` sent alongside got some requests answered
+        // twice (1.3-1.4 IDRs per request). The browser client sends PLI only.
         self.video.request_keyframe(&mut self.peer);
     }
 }

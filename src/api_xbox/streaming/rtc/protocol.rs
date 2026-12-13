@@ -177,12 +177,6 @@ impl XboxRtcProtocol {
         }
     }
 
-    fn notify_keyframe_requested_inner(&mut self, peer: &mut RTCPeerConnection) {
-        if let Some(mut control_channel) = peer.data_channel(self.channel_ids.control) {
-            let _ = control_channel.send_text(channel::video_keyframe_requested(true).to_string());
-        }
-    }
-
     fn send_input_bytes(&self, peer: &mut RTCPeerConnection, bytes: &[u8]) -> bool {
         if let Some(mut input_channel) = peer.data_channel(self.channel_ids.input) {
             input_channel.send(BytesMut::from(bytes)).is_ok()
@@ -212,10 +206,6 @@ impl RtcSessionBackend for XboxRtcProtocol {
 
     fn send_pointer_event(&mut self, peer: &mut RTCPeerConnection, event: PointerEvent) {
         self.send_pointer_event_inner(peer, event);
-    }
-
-    fn notify_keyframe_requested(&mut self, peer: &mut RTCPeerConnection) {
-        self.notify_keyframe_requested_inner(peer);
     }
 
     fn server_video_size(&self) -> Option<(u32, u32)> {
