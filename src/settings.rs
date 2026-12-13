@@ -242,9 +242,6 @@ pub struct Settings {
     /// plan found it regresses good links (3.2x less damage on bad links, but
     /// regressions on good ones). Toggle via settings.json or at compile time.
     pub manual_twcc_60ms: bool,
-    /// Hidden, 0.5.14: offer AES-GCM SRTP first (0.4.0 behaviour). Default
-    /// false = AES-128-CM only. Applies at the next stream start.
-    pub srtp_gcm: bool,
     /// Hidden, 0.5.15: latency-probe button. 0 = Xbox/guide (default),
     /// 1 = Menu (in-game pause menu; includes the game's render queue).
     pub probe_button: u8,
@@ -252,13 +249,6 @@ pub struct Settings {
     /// decoder handle in place before an IDR when it holds extra pictures
     /// (default), 0 = off. Applies at the next stream start.
     pub decoder_drain: u8,
-    /// Hidden, 0.5.23: burst handling (streaming::video::worker). 1 = on
-    /// (default): an IDR supersedes everything queued ahead of it and is
-    /// never rejected; a decode-queue overflow freezes on the last picture
-    /// until the next IDR instead of decoding a broken reference chain; and
-    /// keyframe requests during such a freeze skip the 2 s storm cooldown.
-    /// 0 = the 0.5.22 behaviour. Applies at the next stream start.
-    pub burst_policy: u8,
     /// Hidden, 0.5.28: absorb bursts instead of freezing. 1 = the decode
     /// queue may grow to 12 AUs and any backlog of 3+ is decoded without the
     /// pacing gap (catch-up); 0 = 6 AUs, catch-up only after a 500 ms
@@ -331,10 +321,8 @@ impl Default for Settings {
             repair_window: RepairWindow::default(),
             latency_profile: LatencyProfile::default(),
             manual_twcc_60ms: false,
-            srtp_gcm: false,
             probe_button: 0,
             decoder_drain: 1,
-            burst_policy: 1,
             burst_queue: 0,
             color_profile: ColorProfile::default(),
             direct_present: true,

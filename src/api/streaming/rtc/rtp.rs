@@ -746,10 +746,7 @@ impl VideoRtp {
                 // 0.5.23: the picture is frozen -- re-ask at the normal 300 ms
                 // cooldown even during a keyframe storm (that 2 s cooldown
                 // made some freezes last 1-2.5 s).
-                if crate::streaming::video::worker::burst_policy_on() {
-                    crate::api::streaming::rtc::session::KEYFRAME_URGENT
-                        .store(true, Ordering::Relaxed);
-                }
+                crate::api::streaming::rtc::session::KEYFRAME_URGENT.store(true, Ordering::Relaxed);
                 stats.dropped = stats.dropped.saturating_add(1);
                 return stats;
             }
@@ -778,62 +775,48 @@ impl VideoRtp {
                 .fetch_add(data.len() as u64, Ordering::Relaxed);
         }
         if !worker.submit_access_unit(data.to_vec(), self.source_frame_duration_us, unit.has_idr) {
-            // Perf-plan stage 3: a decode-queue rejection is our own
-            // back-pressure, not stream damage — requesting a keyframe on top
-            // of the dropped frame made the console send its largest frames
-            // at the worst moment. Stage 3 drains bursts by retiring stale
-            // decoded pictures, so this path should be rare; if it fires,
-            // the following frames conceal until the next natural keyframe.
             stats.dropped = stats.dropped.saturating_add(1);
-            // 0.5.23: the chain is broken either way; freeze on the last good
-            // picture until the IDR (typically 30-200 ms) instead of
-            // decoding blocky frames, and flush the stale backlog now.
-            // 0.5.24/0.5.25: only when the console will answer fast. A request
-            // sent within ~190 ms of an IDR is answered ~1.08 s late, so
-            // until the holdoff conceal through the overflow instead (its
-            // request is held until the holdoff, see session.rs).
-            let idr_ago_ms = self
-                .last_idr_at
-                .map_or(u128::MAX, |at| at.elapsed().as_millis());
-            let freeze =
-                idr_ago_ms >= crate::api::streaming::rtc::session::KEYFRAME_AFTER_IDR_HOLDOFF_MS;
-            if crate::streaming::video::worker::burst_policy_on() && !self.waiting_for_keyframe {
-                crate::streaming::video::drain::note(|| {
-                    format!(
-                        "overflow: {} (last idr {}ms ago)",
-                        if freeze { "freeze until idr" } else { "conceal" },
-                        if idr_ago_ms == u128::MAX { -1 } else { idr_ago_ms as i64 }
-                    )
-                });
-            }
-            if crate::streaming::video::worker::burst_policy_on() && !freeze {
-                // Concealing: the IDR that ends it must not wait out the 2 s
-                // storm cooldown (0.5.24: one 2.07 s wait at 18.8 s).
-                crate::api::streaming::rtc::session::KEYFRAME_URGENT
-                    .store(true, Ordering::Relaxed);
-            }
-            if crate::streaming::video::worker::burst_policy_on() && freeze {
-                if !self.waiting_for_keyframe {
-                    worker.begin_resync();
-                    self.waiting_for_keyframe = true;
-                    if self.pli_idr_pending_at.is_none() {
-                        self.pli_idr_pending_at = Some(Instant::now());
-                    }
-                    METRICS.overflow_freezes.fetch_add(1, Ordering::Relaxed);
-                }
-                *keyframe_requested = true;
-                crate::api::streaming::rtc::session::KEYFRAME_URGENT
-                    .store(true, Ordering::Relaxed);
-                return stats;
-            }
-            eprintln!("Video decoder queue is full; dropping the frame without a keyframe request");
-            // Bounded staleness: the dropped AU breaks the reference chain
-            // like a lost one; "until the next natural keyframe" is up to 30 s.
-            if BOUNDED_STALENESS {
-                self.taint_reference_chain(keyframe_requested);
-            }
+            self.on_decode_queue_overflow(worker, keyframe_requested);
         }
         stats
+    }
+
+    /// A decode-queue overflow dropped an AU: the reference chain is broken
+    /// either way. 0.5.23: freeze on the last good picture until the IDR
+    /// (typically 30-200 ms) instead of decoding blocky frames, flushing the
+    /// stale backlog now. 0.5.24/0.5.25: only when the console will answer
+    /// fast -- a request within ~190 ms of an IDR is answered ~1.08 s late,
+    /// so until the holdoff conceal (decode through) instead; that request
+    /// is held until the holdoff (session.rs). Either way the request skips
+    /// the 2 s storm cooldown.
+    fn on_decode_queue_overflow(&mut self, worker: &VideoDecodeWorker, keyframe_requested: &mut bool) {
+        let idr_ago_ms = self
+            .last_idr_at
+            .map_or(u128::MAX, |at| at.elapsed().as_millis());
+        let freeze = idr_ago_ms >= crate::api::streaming::rtc::session::KEYFRAME_AFTER_IDR_HOLDOFF_MS;
+        if !self.waiting_for_keyframe {
+            crate::streaming::video::drain::note(|| {
+                format!(
+                    "overflow: {} (last idr {}ms ago)",
+                    if freeze { "freeze until idr" } else { "conceal" },
+                    if idr_ago_ms == u128::MAX { -1 } else { idr_ago_ms as i64 }
+                )
+            });
+        }
+        crate::api::streaming::rtc::session::KEYFRAME_URGENT.store(true, Ordering::Relaxed);
+        if !freeze {
+            self.taint_reference_chain(keyframe_requested);
+            return;
+        }
+        if !self.waiting_for_keyframe {
+            worker.begin_resync();
+            self.waiting_for_keyframe = true;
+            if self.pli_idr_pending_at.is_none() {
+                self.pli_idr_pending_at = Some(Instant::now());
+            }
+            METRICS.overflow_freezes.fetch_add(1, Ordering::Relaxed);
+        }
+        *keyframe_requested = true;
     }
 
     /// Bounded staleness (2026-12-13): an AU was lost unrepaired, so every

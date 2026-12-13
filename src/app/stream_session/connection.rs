@@ -130,17 +130,12 @@ impl App {
         // rtp::receive + media::send_twcc.
         // Hidden config (no settings row): manual 60 ms TWCC, default off.
         crate::api::streaming::rtc::rtp::set_manual_twcc(self.settings.manual_twcc_60ms);
-        // 0.5.14 hidden experiment (cipher A/B).
-        crate::api::streaming::rtc::peer::SRTP_GCM
-            .store(self.settings.srtp_gcm, std::sync::atomic::Ordering::Relaxed);
         crate::api::streaming::rtc::probe::BUTTON
             .store(self.settings.probe_button, std::sync::atomic::Ordering::Relaxed);
         // 0.5.16 hidden decoder drain mode (see streaming::video::drain).
         crate::streaming::video::drain::DECODER_DRAIN
             .store(self.settings.decoder_drain, std::sync::atomic::Ordering::Relaxed);
         eprintln!("decoder drain mode: {}", self.settings.decoder_drain);
-        crate::streaming::video::worker::BURST_POLICY
-            .store(self.settings.burst_policy, std::sync::atomic::Ordering::Relaxed);
         crate::streaming::video::worker::BURST_QUEUE
             .store(self.settings.burst_queue, std::sync::atomic::Ordering::Relaxed);
         // Latency profile (item 15): settings → stream start → the decode

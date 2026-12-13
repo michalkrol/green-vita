@@ -9,22 +9,6 @@ use rtc::peer_connection::{RTCPeerConnection, RTCPeerConnectionBuilder};
 use rtc::rtp_transceiver::rtp_sender::RtpCodecKind;
 use std::time::Duration;
 
-/// B3 (2026-12-13, PIPELINE-REDESIGN-2026-12-13.md §4.1): offer only the
-/// AES-128-CM + HMAC-SHA1 SRTP profiles. The crate's default list starts with
-/// AEAD-AES-GCM, and the console picked AEAD_AES_256_GCM with Chrome. Here AES
-/// and GHASH run in software (RustCrypto, NEON off): the RTC read path costs
-/// ~208 ms of CPU per second (rtc_cpu_us), ~0.6 ms per packet, ~13 ms before a
-/// 22-packet IDR is complete. AES-128 (10 rounds vs 14) + HMAC-SHA1 instead of
-/// software GHASH should roughly halve that. SRTP_AES128_CM_HMAC_SHA1_80 is
-/// mandatory-to-implement in WebRTC, so the console must accept it; the
-/// negotiated cipher is written to ux0:data/xcloud-rust/srtp.txt.
-const SRTP_PREFER_AES_CM: bool = true;
-/// 0.5.14 (hidden setting `srtp_gcm`, set at stream start): true = offer the
-/// crate's default profile list again (AES-GCM first, as 0.4.0 did) for the
-/// console-side cipher A/B.
-pub(crate) static SRTP_GCM: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
 /// The interceptor chain fulfilling the minimal RTCP contract (periodic sender/receiver
 /// reports only). The concrete chain type is crate-private upstream, so downstream
 /// code refers to this alias everywhere instead of bare `RTCPeerConnection`.
@@ -102,7 +86,16 @@ pub(crate) fn create(
         .build();
     let mut setting_engine = SettingEngine::default();
     setting_engine.set_ice_connection_attempts(Some(Duration::from_millis(200)), Some(75));
-    if SRTP_PREFER_AES_CM && !SRTP_GCM.load(std::sync::atomic::Ordering::Relaxed) {
+    // B3 (2026-12-13, PIPELINE-REDESIGN-2026-12-13.md §4.1): offer only the
+    // AES-128-CM + HMAC-SHA1 SRTP profiles. The crate's default list starts with
+    // AEAD-AES-GCM, and the console picked AEAD_AES_256_GCM with Chrome. Here AES
+    // and GHASH run in software (RustCrypto, NEON off): the RTC read path costs
+    // ~208 ms of CPU per second (rtc_cpu_us), ~0.6 ms per packet, ~13 ms before a
+    // 22-packet IDR is complete. AES-128 (10 rounds vs 14) + HMAC-SHA1 instead of
+    // software GHASH should roughly halve that. SRTP_AES128_CM_HMAC_SHA1_80 is
+    // mandatory-to-implement in WebRTC, so the console must accept it; the
+    // negotiated cipher is written to ux0:data/xcloud-rust/srtp.txt.
+    {
         use rtc::dtls::extension::extension_use_srtp::SrtpProtectionProfile;
         setting_engine.set_srtp_protection_profiles(vec![
             SrtpProtectionProfile::Srtp_Aes128_Cm_Hmac_Sha1_80,

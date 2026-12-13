@@ -54,16 +54,11 @@ const PACE_NOMINAL_CALL_MS: u64 = 3;
 /// backlog; decode without the pacing gap until it is gone.
 const STANDING_QUEUE: Duration = Duration::from_millis(500);
 
-/// 0.5.23 hidden `burst_policy` (see settings.rs): 1 = on (default), 0 = off.
-pub(crate) static BURST_POLICY: AtomicU8 = AtomicU8::new(1);
 /// How long an IDR may wait for a queue slot while the worker skips the
 /// superseded AUs ahead of it (each skip is microseconds; one decode in
 /// flight plus its pacing gap is the worst case, ~11 ms).
 const IDR_SEND_TIMEOUT: Duration = Duration::from_millis(25);
 
-pub(crate) fn burst_policy_on() -> bool {
-    BURST_POLICY.load(Ordering::Relaxed) != 0
-}
 /// Target decoder pace range: 14-20ms (50-71 fps). Wider than the console's
 /// typical 58-62 fps so brief excursions don't clip.
 const MIN_DECODE_INTERVAL_US: u64 = 14_000;
@@ -255,7 +250,7 @@ impl VideoDecodeWorker {
         // ahead of it is only delay -- skip it (generation bump; the worker
         // drops stale AUs without decoding or pacing) and never turn the IDR
         // away at the admission limit.
-        if is_idr && burst_policy_on() {
+        if is_idr {
             let stale = self.access_units.len() as u64;
             if stale > 0 {
                 self.generation.fetch_add(1, Ordering::AcqRel);

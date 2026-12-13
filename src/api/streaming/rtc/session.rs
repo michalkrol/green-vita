@@ -348,8 +348,7 @@ impl<B: RtcSessionBackend> RtcSession<B> {
         if !requested || SUPPRESS_KEYFRAME_REQUESTS {
             return;
         }
-        if crate::streaming::video::worker::burst_policy_on()
-            && let Some(age_ms) = last_idr_age_ms()
+        if let Some(age_ms) = last_idr_age_ms()
             && age_ms < KEYFRAME_AFTER_IDR_HOLDOFF_MS
         {
             if !self.keyframe_deferred {
