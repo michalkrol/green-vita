@@ -15,6 +15,15 @@ use std::time::{Duration, Instant};
 
 const PUMP_SLEEP: Duration = Duration::from_millis(1);
 
+/// 0.5.9: minimum gap between gamepad packets whose BUTTONS are unchanged
+/// (stick/trigger-only changes). Since 0.5.6 the pad is sampled every 1 ms and
+/// the analog values change on almost every sample, which could send up to
+/// ~1000 input packets/s (the browser client sends ~60). Button changes are
+/// never delayed; analog-only updates go at most every 4 ms (the pre-0.5.6
+/// sampling rate). The slot keeps being refreshed, so the newest state is
+/// what goes out once the gap has passed.
+const ANALOG_ONLY_MIN_GAP: Duration = Duration::from_millis(4);
+
 /// 2026-12-13: wakes the RTC pump as soon as the UI thread stores a changed
 /// gamepad state, instead of at its next PUMP_SLEEP tick (avg ~0.5-1 ms of
 /// button-to-send delay). One streaming session at a time, so a process-wide
@@ -429,13 +438,42 @@ fn send_sampled_gamepad_frame<B: super::session::RtcSessionBackend>(
     if !force && unchanged_and_fresh {
         return;
     }
+    let analog_only_too_soon = last_sent.as_ref().is_some_and(|(previous, sent_at)| {
+        same_buttons(previous, &sampled.frame) && now.duration_since(*sent_at) < ANALOG_ONLY_MIN_GAP
+    });
+    if !force && analog_only_too_soon {
+        return;
+    }
 
     if session
         .backend
         .send_gamepad_frame(&mut session.peer, sampled.frame.clone())
     {
+        crate::streaming::video::metrics::METRICS
+            .input_sent
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         *last_sent = Some((sampled.frame, now));
     }
+}
+
+/// True when every digital control matches (sticks and triggers may differ).
+fn same_buttons(a: &GamepadFrame, b: &GamepadFrame) -> bool {
+    a.gamepad_index == b.gamepad_index
+        && a.nexus == b.nexus
+        && a.menu == b.menu
+        && a.view == b.view
+        && a.a == b.a
+        && a.b == b.b
+        && a.x == b.x
+        && a.y == b.y
+        && a.dpad_up == b.dpad_up
+        && a.dpad_down == b.dpad_down
+        && a.dpad_left == b.dpad_left
+        && a.dpad_right == b.dpad_right
+        && a.left_shoulder == b.left_shoulder
+        && a.right_shoulder == b.right_shoulder
+        && a.left_thumb == b.left_thumb
+        && a.right_thumb == b.right_thumb
 }
 
 fn drain_commands<B: super::session::RtcSessionBackend>(
