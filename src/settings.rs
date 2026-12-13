@@ -253,6 +253,9 @@ pub struct Settings {
     pub periodic_reset_mode: u8,
     /// Hidden, 0.5.14: periodic reset interval in ms; 0 = built-in 3000.
     pub periodic_reset_ms: u32,
+    /// Hidden, 0.5.15: latency-probe button. 0 = Xbox/guide (default),
+    /// 1 = Menu (in-game pause menu; includes the game's render queue).
+    pub probe_button: u8,
     /// 2b: direct present (own CDRAM buffers + SetFrameBuf IMMEDIATE). Default
     /// on. Turn OFF to use the SDL path so the debug HUD / latency square are
     /// visible -- that adds one frame of display latency.
@@ -324,6 +327,7 @@ impl Default for Settings {
             srtp_gcm: false,
             periodic_reset_mode: 0,
             periodic_reset_ms: 0,
+            probe_button: 0,
             color_profile: ColorProfile::default(),
             direct_present: true,
             swap_shoulders_and_triggers: false,

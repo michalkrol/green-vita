@@ -32,6 +32,12 @@ pub(crate) static REQUESTED: AtomicBool = AtomicBool::new(false);
 /// hooks return on a single relaxed load otherwise -- no mutex, no per-AU
 /// bookkeeping during normal play.
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+/// 0.5.15 (hidden setting `probe_button`, set at stream start): 0 = Xbox
+/// button (guide, composited by the console system layer -- blind to the
+/// game's own render queue), 1 = Menu button (the game draws its pause menu,
+/// so the round trip includes the game's render pipeline). Run the Menu
+/// variant in-game, ideally where the pause menu covers most of the screen.
+pub(crate) static BUTTON: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
 const PRESSES: usize = 6;
 const START_DELAY: Duration = Duration::from_millis(1500);
@@ -85,7 +91,7 @@ pub(crate) fn poll_press(now: Instant) -> bool {
         p.samples.clear();
         p.armed_at = None;
         p.next_press_at = Some(now + START_DELAY);
-        eprintln!("latency probe: started");
+        eprintln!("latency probe: started (button {})", BUTTON.load(Ordering::Relaxed));
     }
     if !p.running {
         return false;
@@ -164,8 +170,9 @@ fn finish(p: &mut Probe) {
         .iter()
         .map(|s| s.map_or("miss".to_owned(), |ms| ms.to_string()))
         .collect();
+    let button = if BUTTON.load(Ordering::Relaxed) == 1 { "menu" } else { "guide" };
     let line = format!(
-        "{} v{} press->AU-complete: {} [{}]\n",
+        "{} v{} {button} press->AU-complete: {} [{}]\n",
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())

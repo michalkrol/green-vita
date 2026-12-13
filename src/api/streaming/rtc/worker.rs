@@ -308,8 +308,10 @@ async fn run_session<B: super::session::RtcSessionBackend>(
             .unwrap_or_default();
         // 0.5.12 latency probe: an automated Xbox-button press.
         if super::probe::poll_press(Instant::now()) {
+            let menu = super::probe::BUTTON.load(std::sync::atomic::Ordering::Relaxed) == 1;
             pulses.push(GamepadFrame {
-                nexus: 1.0,
+                nexus: if menu { 0.0 } else { 1.0 },
+                menu: if menu { 1.0 } else { 0.0 },
                 ..Default::default()
             });
         }
@@ -338,6 +340,8 @@ async fn run_session<B: super::session::RtcSessionBackend>(
                 // Guide/Nexus is currently the only pulsed input. Keep it asserted while normal
                 // gamepad frames continue to flow instead of immediately overwriting the press.
                 sampled.frame.nexus = sampled.frame.nexus.max(pulse.nexus);
+                // 0.5.15: the latency probe may pulse Menu instead.
+                sampled.frame.menu = sampled.frame.menu.max(pulse.menu);
                 send_sampled_gamepad_frame(
                     &mut session,
                     sampled,

@@ -139,6 +139,8 @@ impl App {
             .store(self.settings.srtp_gcm, std::sync::atomic::Ordering::Relaxed);
         crate::api::streaming::rtc::session::PERIODIC_RESET_MODE
             .store(self.settings.periodic_reset_mode, std::sync::atomic::Ordering::Relaxed);
+        crate::api::streaming::rtc::probe::BUTTON
+            .store(self.settings.probe_button, std::sync::atomic::Ordering::Relaxed);
         crate::api::streaming::rtc::session::PERIODIC_RESET_MS
             .store(self.settings.periodic_reset_ms, std::sync::atomic::Ordering::Relaxed);
         // Latency profile (item 15): settings → stream start → the decode
