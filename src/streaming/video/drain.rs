@@ -25,7 +25,7 @@
 //! call without any keyframe.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
 pub(crate) const MODE_OFF: u8 = 0;
@@ -44,6 +44,13 @@ pub(crate) static PTS_TAGS: AtomicBool = AtomicBool::new(false);
 /// before decoding (0 = untouched). Tests whether the decoder sizes its
 /// 5-picture reference buffer from the level (3.0 would allow 3).
 pub(crate) static SPS_LEVEL: AtomicU8 = AtomicU8::new(0);
+/// 0.5.19 hidden `low_delay_mode`: value passed to
+/// sceAvcdecSetLowDelayModeNongameapp after library init; < 0 = not called.
+pub(crate) static LOW_DELAY_MODE: AtomicI32 = AtomicI32::new(-1);
+/// Last return code of that call (`i64::MIN` = not called). The session's
+/// first decoder is created before the drain log opens, so `begin_session`
+/// writes it out.
+pub(crate) static LOW_DELAY_RET: AtomicI64 = AtomicI64::new(i64::MIN);
 /// Set by the decode thread while a drain waits for an IDR; the RTC pump
 /// turns it into a keyframe request.
 pub(crate) static DRAIN_KEYFRAME_REQUEST: AtomicBool = AtomicBool::new(false);
@@ -258,6 +265,11 @@ pub(crate) fn begin_session() {
             lines: Vec::new(),
             dropped: 0,
         });
+    }
+    let ret = LOW_DELAY_RET.load(Ordering::Relaxed);
+    if ret != i64::MIN {
+        let mode = LOW_DELAY_MODE.load(Ordering::Relaxed);
+        note(|| format!("low delay mode {mode}: ret {:#x} (first decoder)", ret as i32));
     }
 }
 

@@ -151,6 +151,8 @@ impl App {
             .store(self.settings.decoder_pts, std::sync::atomic::Ordering::Relaxed);
         crate::streaming::video::drain::SPS_LEVEL
             .store(self.settings.sps_level, std::sync::atomic::Ordering::Relaxed);
+        crate::streaming::video::drain::LOW_DELAY_MODE
+            .store(self.settings.low_delay_mode, std::sync::atomic::Ordering::Relaxed);
         // Latency profile (item 15): settings → stream start → the decode
         // bank admission limit (Fast = shallow, Smooth = deep).
         crate::streaming::video::worker::LATENCY_PROFILE.store(

@@ -6,6 +6,26 @@ use anyhow::{Result, bail};
 use std::os::raw::c_void;
 use vitasdk_sys::*;
 
+// 0.5.19 (from 0.4.3): exported by SceVideodecLowDelayUser (NID 0x6354EEFF),
+// not by SceVideodecUser, whose SDK stub resolves to NULL on device. build.rs
+// assembles vita-stubs/SceVideodecLowDelayUser.S under a renamed symbol.
+#[cfg(target_os = "vita")]
+unsafe extern "C" {
+    #[link_name = "sceAvcdecSetLowDelayModeNongameapp_ld"]
+    fn sceAvcdecSetLowDelayModeNongameapp(codec: SceVideodecType, mode: i32) -> i32;
+}
+
+#[cfg(target_os = "vita")]
+fn set_low_delay_mode(mode: i32) -> i32 {
+    unsafe { sceAvcdecSetLowDelayModeNongameapp(SCE_VIDEODEC_TYPE_HW_AVCDEC, mode) }
+}
+
+/// Host builds have no decoder library.
+#[cfg(not(target_os = "vita"))]
+fn set_low_delay_mode(_mode: i32) -> i32 {
+    -1
+}
+
 /// Most output slots a decode call may offer (drain mode 3).
 const MAX_OUTPUT_SLOTS: usize = 4;
 
@@ -142,6 +162,14 @@ impl HwVideoDecoder {
         };
         unsafe {
             let library = AvcdecLibrary::initialize(config.decode_width, config.decode_height)?;
+            // 0.5.19 hidden `low_delay_mode`: < 0 = not called (default).
+            // 0.4.3 called it with 0 and never read the result; log it now.
+            let low_delay = super::drain::LOW_DELAY_MODE.load(std::sync::atomic::Ordering::Relaxed);
+            if low_delay >= 0 {
+                let ret = set_low_delay_mode(low_delay);
+                super::drain::LOW_DELAY_RET.store(i64::from(ret), std::sync::atomic::Ordering::Relaxed);
+                super::drain::note(|| format!("low delay mode {low_delay}: ret {ret:#x}"));
+            }
 
             let query = SceAvcdecQueryDecoderInfo {
                 horizontal: config.decode_width,
