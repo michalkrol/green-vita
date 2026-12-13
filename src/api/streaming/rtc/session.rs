@@ -20,6 +20,20 @@ const KEYFRAME_REQUEST_COOLDOWN: Duration = Duration::from_millis(300);
 /// keyframe request then uses `KEYFRAME_REQUEST_COOLDOWN` even in a storm.
 pub(crate) static KEYFRAME_URGENT: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+/// 0.5.25: when the last IDR arrived (set by the video RTP stream).
+pub(crate) static LAST_IDR_AT: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+/// 0.5.25: the console answers a keyframe request sent within ~190 ms of an
+/// IDR's arrival ~1.08 s late (three times in the 0.5.24 session; 249 ms
+/// and later: 40-150 ms). Such requests are held until this age instead.
+pub(crate) const KEYFRAME_AFTER_IDR_HOLDOFF_MS: u128 = 280;
+
+pub(crate) fn last_idr_age_ms() -> Option<u128> {
+    LAST_IDR_AT
+        .lock()
+        .ok()
+        .and_then(|at| *at)
+        .map(|at| at.elapsed().as_millis())
+}
 /// Sustained keyframe demand means recovery is failing; spamming PLI/IDR requests
 /// every 300 ms overloads the console encoder and deepens its backlog.
 const KEYFRAME_STORM_WINDOW: Duration = Duration::from_secs(4);
@@ -119,6 +133,10 @@ pub(crate) struct RtcSession<B: RtcSessionBackend> {
     pub(crate) audio: AudioReceiver,
     last_keyframe_request: Option<Instant>,
     recent_keyframe_requests: Vec<Instant>,
+    /// 0.5.25: a request held back by `KEYFRAME_AFTER_IDR_HOLDOFF_MS`.
+    keyframe_deferred: bool,
+    keyframe_deferred_urgent: bool,
+    keyframe_deferred_at: Option<Instant>,
     lag_high_since: Option<Instant>,
     last_lag_flush: Option<Instant>,
     /// 0.5.14: last periodic reset done as an encoder rebuild (mode 1).
@@ -176,6 +194,9 @@ impl<B: RtcSessionBackend> RtcSession<B> {
             audio: AudioReceiver::new(config.audio_sample_rate, config.audio_payload_type),
             last_keyframe_request: None,
             recent_keyframe_requests: Vec::new(),
+            keyframe_deferred: false,
+            keyframe_deferred_urgent: false,
+            keyframe_deferred_at: None,
             lag_high_since: None,
             last_lag_flush: None,
             last_periodic_flush: None,
@@ -380,10 +401,36 @@ impl<B: RtcSessionBackend> RtcSession<B> {
     }
 
     fn request_keyframe(&mut self, requested: bool, now: Instant) {
-        let urgent = KEYFRAME_URGENT.swap(false, Ordering::Relaxed);
+        // A held request is void once a newer IDR has arrived since it was held.
+        if let Some(held_at) = self.keyframe_deferred_at
+            && last_idr_age_ms().is_some_and(|age| age < now.duration_since(held_at).as_millis())
+        {
+            self.keyframe_deferred = false;
+            self.keyframe_deferred_urgent = false;
+            self.keyframe_deferred_at = None;
+        }
+        let urgent = KEYFRAME_URGENT.swap(false, Ordering::Relaxed) || self.keyframe_deferred_urgent;
+        let requested = requested || self.keyframe_deferred;
         if !requested || SUPPRESS_KEYFRAME_REQUESTS {
             return;
         }
+        if crate::streaming::video::worker::burst_policy_on()
+            && let Some(age_ms) = last_idr_age_ms()
+            && age_ms < KEYFRAME_AFTER_IDR_HOLDOFF_MS
+        {
+            if !self.keyframe_deferred {
+                crate::streaming::video::drain::note(|| {
+                    format!("kf request held: last idr {age_ms}ms ago")
+                });
+            }
+            self.keyframe_deferred = true;
+            self.keyframe_deferred_urgent = urgent;
+            self.keyframe_deferred_at.get_or_insert(now);
+            return;
+        }
+        self.keyframe_deferred = false;
+        self.keyframe_deferred_urgent = false;
+        self.keyframe_deferred_at = None;
         self.recent_keyframe_requests
             .retain(|at| now.duration_since(*at) < KEYFRAME_STORM_WINDOW);
         let storm = self.recent_keyframe_requests.len() >= KEYFRAME_STORM_THRESHOLD;

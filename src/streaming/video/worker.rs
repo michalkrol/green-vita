@@ -367,7 +367,12 @@ fn run_decode_loop(
                     policy = DrainPolicy::new(mode);
                     drain::note(|| format!("mode={mode}"));
                 }
-                let drain_method = if policy.drain_before(access_unit.is_idr, Instant::now()) {
+                // 0.5.25: an opportunistic (+1, unrequested) drain never runs
+                // into a backlog -- its ~55 ms restart overflowed the queue
+                // at 265.8 s of the 0.5.24 session.
+                let drain_method = if policy.drain_before(access_unit.is_idr, Instant::now())
+                    && (policy.pending() || access_units.len() <= 1)
+                {
                     if !policy.pending() {
                         let depth = policy.depth();
                         let floor = policy.floor();
