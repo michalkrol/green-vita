@@ -75,6 +75,18 @@ impl AvcdecLibrary {
             }
         };
 
+        // 0.5.21 hidden `low_delay_mode` (< 0 = not called, default). Called
+        // BEFORE sceVideodecInitLibrary, as Vita Moonlight 1.0.0 does
+        // (vita_init.cpp: SetLowDelayModeNongameapp(HW_AVCDEC, 0) then
+        // InitLibrary). 0.5.19 called it after init: mode 0 returned 0 but
+        // the decoder still held 5 pictures; mode 1 returned 0x80620002.
+        let low_delay = super::drain::LOW_DELAY_MODE.load(std::sync::atomic::Ordering::Relaxed);
+        if low_delay >= 0 {
+            let ret = set_low_delay_mode(low_delay);
+            super::drain::LOW_DELAY_RET.store(i64::from(ret), std::sync::atomic::Ordering::Relaxed);
+            super::drain::note(|| format!("low delay mode {low_delay} (before init): ret {ret:#x}"));
+        }
+
         let init_info = SceVideodecQueryInitInfoHwAvcdec {
             size: size_of::<SceVideodecQueryInitInfoHwAvcdec>() as u32,
             horizontal: width,
@@ -162,14 +174,6 @@ impl HwVideoDecoder {
         };
         unsafe {
             let library = AvcdecLibrary::initialize(config.decode_width, config.decode_height)?;
-            // 0.5.19 hidden `low_delay_mode`: < 0 = not called (default).
-            // 0.4.3 called it with 0 and never read the result; log it now.
-            let low_delay = super::drain::LOW_DELAY_MODE.load(std::sync::atomic::Ordering::Relaxed);
-            if low_delay >= 0 {
-                let ret = set_low_delay_mode(low_delay);
-                super::drain::LOW_DELAY_RET.store(i64::from(ret), std::sync::atomic::Ordering::Relaxed);
-                super::drain::note(|| format!("low delay mode {low_delay}: ret {ret:#x}"));
-            }
 
             let query = SceAvcdecQueryDecoderInfo {
                 horizontal: config.decode_width,

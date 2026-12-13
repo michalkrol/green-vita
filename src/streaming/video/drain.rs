@@ -288,7 +288,7 @@ pub(crate) fn begin_session() {
     let ret = LOW_DELAY_RET.load(Ordering::Relaxed);
     if ret != i64::MIN {
         let mode = LOW_DELAY_MODE.load(Ordering::Relaxed);
-        note(|| format!("low delay mode {mode}: ret {:#x} (first decoder)", ret as i32));
+        note(|| format!("low delay mode {mode} (before init): ret {:#x} (first decoder)", ret as i32));
     }
 }
 
