@@ -30,7 +30,11 @@ const UI_SCALE: f32 = 1.3;
 // D-Pad/left-stick auto-repeat: immediate on press, then repeating once held past the delay.
 const DIRECTION_REPEAT_INITIAL_DELAY: Duration = Duration::from_millis(350);
 const DIRECTION_REPEAT_INTERVAL: Duration = Duration::from_millis(90);
-const STREAM_INPUT_POLL_INTERVAL: Duration = Duration::from_millis(4);
+/// 2026-12-13: 4 -> 1 ms. Every tick of the vblank wait now samples the pad
+/// (avg sampling delay 2 ms -> 0.5 ms). With the decoder presenting by itself
+/// (B4) the UI loop has ~16 ms idle per vblank, so the extra polls are free;
+/// the RTC worker is woken by `GAMEPAD_READY` when the state changes.
+const STREAM_INPUT_POLL_INTERVAL: Duration = Duration::from_millis(1);
 /// How often the vblank counter is polled while the UI loop waits (perf plan stage 2a).
 #[cfg(target_os = "vita")]
 const VBLANK_POLL_INTERVAL: Duration = Duration::from_millis(1);

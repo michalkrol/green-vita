@@ -14,6 +14,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const PUMP_SLEEP: Duration = Duration::from_millis(1);
+
+/// 2026-12-13: wakes the RTC pump as soon as the UI thread stores a changed
+/// gamepad state, instead of at its next PUMP_SLEEP tick (avg ~0.5-1 ms of
+/// button-to-send delay). One streaming session at a time, so a process-wide
+/// Notify is enough; a stored permit just makes the next wait return at once.
+static GAMEPAD_READY: std::sync::LazyLock<tokio::sync::Notify> =
+    std::sync::LazyLock::new(tokio::sync::Notify::new);
 const PUMP_ERROR_SLEEP: Duration = Duration::from_millis(100);
 const GAMEPAD_PULSE_DURATION: Duration = Duration::from_millis(100);
 const GAMEPAD_REFRESH_INTERVAL: Duration = Duration::from_millis(50);
@@ -56,6 +63,8 @@ pub struct RtcWorker {
     latest_gamepad: Arc<Mutex<Option<SampledGamepadFrame>>>,
     gamepad_pulses: Arc<Mutex<VecDeque<GamepadFrame>>>,
     pub(crate) direct_video_output: Arc<DirectVideoOutput>,
+    /// Last gamepad state stored, to wake the pump only on a change.
+    last_stored_gamepad: Mutex<Option<GamepadFrame>>,
 }
 
 impl RtcWorker {
@@ -130,6 +139,7 @@ impl RtcWorker {
             latest_gamepad,
             gamepad_pulses,
             direct_video_output,
+            last_stored_gamepad: Mutex::new(None),
         })
     }
 
@@ -141,8 +151,22 @@ impl RtcWorker {
     }
 
     pub fn send_gamepad_frame(&self, frame: GamepadFrame) {
+        let changed = self
+            .last_stored_gamepad
+            .lock()
+            .map(|mut last| {
+                let changed = last.as_ref() != Some(&frame);
+                if changed {
+                    *last = Some(frame.clone());
+                }
+                changed
+            })
+            .unwrap_or(true);
         if let Ok(mut latest) = self.latest_gamepad.lock() {
             *latest = Some(SampledGamepadFrame { frame });
+        }
+        if changed {
+            GAMEPAD_READY.notify_one();
         }
     }
 
@@ -386,6 +410,7 @@ async fn run_session<B: super::session::RtcSessionBackend>(
                 readable.context("failed waiting for WebRTC UDP socket")?;
             }
             _ = session.video.decoder.result_ready.notified() => {}
+            _ = GAMEPAD_READY.notified() => {}
             _ = tokio::time::sleep(PUMP_SLEEP) => {}
         }
     }
