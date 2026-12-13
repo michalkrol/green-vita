@@ -16,6 +16,10 @@ use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 const KEYFRAME_REQUEST_COOLDOWN: Duration = Duration::from_millis(300);
+/// 0.5.23: set while the picture is frozen waiting for an IDR; the next
+/// keyframe request then uses `KEYFRAME_REQUEST_COOLDOWN` even in a storm.
+pub(crate) static KEYFRAME_URGENT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 /// Sustained keyframe demand means recovery is failing; spamming PLI/IDR requests
 /// every 300 ms overloads the console encoder and deepens its backlog.
 const KEYFRAME_STORM_WINDOW: Duration = Duration::from_secs(4);
@@ -376,12 +380,14 @@ impl<B: RtcSessionBackend> RtcSession<B> {
     }
 
     fn request_keyframe(&mut self, requested: bool, now: Instant) {
+        let urgent = KEYFRAME_URGENT.swap(false, Ordering::Relaxed);
         if !requested || SUPPRESS_KEYFRAME_REQUESTS {
             return;
         }
         self.recent_keyframe_requests
             .retain(|at| now.duration_since(*at) < KEYFRAME_STORM_WINDOW);
-        let cooldown = if self.recent_keyframe_requests.len() >= KEYFRAME_STORM_THRESHOLD {
+        let storm = self.recent_keyframe_requests.len() >= KEYFRAME_STORM_THRESHOLD;
+        let cooldown = if storm && !urgent {
             KEYFRAME_STORM_COOLDOWN
         } else {
             KEYFRAME_REQUEST_COOLDOWN
@@ -393,6 +399,11 @@ impl<B: RtcSessionBackend> RtcSession<B> {
             return;
         }
 
+        if storm && urgent {
+            crate::streaming::video::metrics::METRICS
+                .kf_urgent
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
         self.recent_keyframe_requests.push(now);
         self.last_keyframe_request = Some(now);
         // Perf-plan stage 0 probe: count keyframe requests actually sent

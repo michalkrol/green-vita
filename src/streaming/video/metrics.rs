@@ -152,6 +152,9 @@ pub(crate) struct MetricsSnapshot {
     pub(crate) rtx_lat_n: u64,
     pub(crate) rtx_lat_late: u64,
     pub(crate) rtx_lat_max_us: u64,
+    pub(crate) au_superseded: u64,
+    pub(crate) overflow_freezes: u64,
+    pub(crate) kf_urgent: u64,
 }
 
 pub(crate) struct VideoMetrics {
@@ -293,6 +296,12 @@ pub(crate) struct VideoMetrics {
     pub(crate) rtx_lat_late: AtomicU64,
     /// Slowest NACK-to-RTX delay this second.
     pub(crate) rtx_lat_max_us: AtomicU64,
+    /// 0.5.23: queued AUs skipped undecoded because an IDR arrived behind them.
+    pub(crate) au_superseded: AtomicU64,
+    /// 0.5.23: decode-queue overflows turned into freeze-until-IDR.
+    pub(crate) overflow_freezes: AtomicU64,
+    /// 0.5.23: keyframe requests sent during a freeze that the storm cooldown would have held back.
+    pub(crate) kf_urgent: AtomicU64,
 }
 
 pub(crate) static METRICS: VideoMetrics = VideoMetrics {
@@ -416,6 +425,9 @@ pub(crate) static METRICS: VideoMetrics = VideoMetrics {
     rtx_lat_n: AtomicU64::new(0),
     rtx_lat_late: AtomicU64::new(0),
     rtx_lat_max_us: AtomicU64::new(0),
+    au_superseded: AtomicU64::new(0),
+    overflow_freezes: AtomicU64::new(0),
+    kf_urgent: AtomicU64::new(0),
 };
 
 
@@ -649,6 +661,9 @@ pub(crate) fn drain_metrics() -> MetricsSnapshot {
         rtx_lat_n: METRICS.rtx_lat_n.swap(0, Ordering::Relaxed),
         rtx_lat_late: METRICS.rtx_lat_late.swap(0, Ordering::Relaxed),
         rtx_lat_max_us: METRICS.rtx_lat_max_us.swap(0, Ordering::Relaxed),
+        au_superseded: METRICS.au_superseded.swap(0, Ordering::Relaxed),
+        overflow_freezes: METRICS.overflow_freezes.swap(0, Ordering::Relaxed),
+        kf_urgent: METRICS.kf_urgent.swap(0, Ordering::Relaxed),
     }
 }
 
@@ -754,6 +769,9 @@ pub(crate) fn reset_session_metrics() {
     METRICS.rtx_lat_n.store(0, Ordering::Relaxed);
     METRICS.rtx_lat_late.store(0, Ordering::Relaxed);
     METRICS.rtx_lat_max_us.store(0, Ordering::Relaxed);
+    METRICS.au_superseded.store(0, Ordering::Relaxed);
+    METRICS.overflow_freezes.store(0, Ordering::Relaxed);
+    METRICS.kf_urgent.store(0, Ordering::Relaxed);
 }
 
     /// Flush the RAM-buffered metrics CSV log to disk once at session end.

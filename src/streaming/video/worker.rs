@@ -5,7 +5,9 @@ use super::{
     DecodedFrame, DecoderConfig, DirectVideoOutput, DirectVideoTargetGuard, VideoTextureTarget,
 };
 use anyhow::{Context, Result};
-use crossbeam_channel::{Receiver, Sender, TrySendError, bounded, select_biased, unbounded};
+use crossbeam_channel::{
+    Receiver, SendTimeoutError, Sender, TrySendError, bounded, select_biased, unbounded,
+};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -30,6 +32,17 @@ use crate::pipeline::decode::{Admission, DecodeScheduler, SchedulerMode};
 // Keep only one compressed frame queued at the default 30 FPS to minimize glass-to-glass
 // latency. Faster streams may still use a larger burst buffer.
 const MAX_PENDING_ACCESS_UNITS: usize = 6;
+
+/// 0.5.23 hidden `burst_policy` (see settings.rs): 1 = on (default), 0 = off.
+pub(crate) static BURST_POLICY: AtomicU8 = AtomicU8::new(1);
+/// How long an IDR may wait for a queue slot while the worker skips the
+/// superseded AUs ahead of it (each skip is microseconds; one decode in
+/// flight plus its pacing gap is the worst case, ~11 ms).
+const IDR_SEND_TIMEOUT: Duration = Duration::from_millis(25);
+
+pub(crate) fn burst_policy_on() -> bool {
+    BURST_POLICY.load(Ordering::Relaxed) != 0
+}
 /// Target decoder pace range: 14-20ms (50-71 fps). Wider than the console's
 /// typical 58-62 fps so brief excursions don't clip.
 const MIN_DECODE_INTERVAL_US: u64 = 14_000;
@@ -217,6 +230,31 @@ impl VideoDecodeWorker {
         metrics::METRICS
             .jb_target
             .store(jb_target, Ordering::Relaxed);
+        // 0.5.23: an IDR decodes from nothing, so everything still queued
+        // ahead of it is only delay -- skip it (generation bump; the worker
+        // drops stale AUs without decoding or pacing) and never turn the IDR
+        // away at the admission limit.
+        if is_idr && burst_policy_on() {
+            let stale = self.access_units.len() as u64;
+            if stale > 0 {
+                self.generation.fetch_add(1, Ordering::AcqRel);
+                metrics::METRICS.au_superseded.fetch_add(stale, Ordering::Relaxed);
+            }
+            let access_unit = QueuedAccessUnit {
+                data,
+                queued_at: Instant::now(),
+                generation: self.generation.load(Ordering::Acquire),
+                is_idr,
+            };
+            return match self.access_units.send_timeout(access_unit, IDR_SEND_TIMEOUT) {
+                Ok(()) => true,
+                Err(SendTimeoutError::Timeout(_)) => {
+                    metrics::METRICS.queue_full.fetch_add(1, Ordering::Relaxed);
+                    false
+                }
+                Err(SendTimeoutError::Disconnected(_)) => false,
+            };
+        }
         if let Admission::RejectQueueFull = self
             .scheduler
             .admit(self.access_units.len(), source_frame_duration_us, boost)
@@ -318,6 +356,11 @@ fn run_decode_loop(
             },
             recv(access_units) -> access_unit => {
                 let Ok(access_unit) = access_unit else { break };
+                // Superseded (IDR, resync, reset): drop without decoding and
+                // without the pacing gap, so the backlog clears at once.
+                if access_unit.generation != generation.load(Ordering::Acquire) {
+                    continue;
+                }
                 let loop_started_at = Instant::now();
                 let mode = drain::DECODER_DRAIN.load(Ordering::Relaxed);
                 if mode != policy.mode() {

@@ -725,6 +725,13 @@ impl VideoRtp {
             // Later keyframes may contain only IDR; AVCDEC retains SPS/PPS across resyncs.
             if !unit.has_idr {
                 *keyframe_requested = true;
+                // 0.5.23: the picture is frozen -- re-ask at the normal 300 ms
+                // cooldown even during a keyframe storm (that 2 s cooldown
+                // made some freezes last 1-2.5 s).
+                if crate::streaming::video::worker::burst_policy_on() {
+                    crate::api::streaming::rtc::session::KEYFRAME_URGENT
+                        .store(true, Ordering::Relaxed);
+                }
                 stats.dropped = stats.dropped.saturating_add(1);
                 return stats;
             }
@@ -759,8 +766,25 @@ impl VideoRtp {
             // at the worst moment. Stage 3 drains bursts by retiring stale
             // decoded pictures, so this path should be rare; if it fires,
             // the following frames conceal until the next natural keyframe.
-            eprintln!("Video decoder queue is full; dropping the frame without a keyframe request");
             stats.dropped = stats.dropped.saturating_add(1);
+            // 0.5.23: the chain is broken either way; freeze on the last good
+            // picture until the IDR (typically 30-200 ms) instead of
+            // decoding blocky frames, and flush the stale backlog now.
+            if crate::streaming::video::worker::burst_policy_on() {
+                if !self.waiting_for_keyframe {
+                    worker.begin_resync();
+                    self.waiting_for_keyframe = true;
+                    if self.pli_idr_pending_at.is_none() {
+                        self.pli_idr_pending_at = Some(Instant::now());
+                    }
+                    METRICS.overflow_freezes.fetch_add(1, Ordering::Relaxed);
+                }
+                *keyframe_requested = true;
+                crate::api::streaming::rtc::session::KEYFRAME_URGENT
+                    .store(true, Ordering::Relaxed);
+                return stats;
+            }
+            eprintln!("Video decoder queue is full; dropping the frame without a keyframe request");
             // Bounded staleness: the dropped AU breaks the reference chain
             // like a lost one; "until the next natural keyframe" is up to 30 s.
             if BOUNDED_STALENESS {

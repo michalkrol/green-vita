@@ -270,6 +270,13 @@ pub struct Settings {
     /// decoder library init; -1 = not called (default). Applies at the next
     /// stream start.
     pub low_delay_mode: i32,
+    /// Hidden, 0.5.23: burst handling (streaming::video::worker). 1 = on
+    /// (default): an IDR supersedes everything queued ahead of it and is
+    /// never rejected; a decode-queue overflow freezes on the last picture
+    /// until the next IDR instead of decoding a broken reference chain; and
+    /// keyframe requests during such a freeze skip the 2 s storm cooldown.
+    /// 0 = the 0.5.22 behaviour. Applies at the next stream start.
+    pub burst_policy: u8,
     /// Hidden, 0.5.17: tag AU pts with sequence numbers for the dec_lag
     /// readout. Default false (suspected of halving decode throughput in
     /// 0.5.16). Applies at the next stream start.
@@ -350,6 +357,7 @@ impl Default for Settings {
             decoder_pts: false,
             sps_level: 0,
             low_delay_mode: -1,
+            burst_policy: 1,
             color_profile: ColorProfile::default(),
             direct_present: true,
             swap_shoulders_and_triggers: false,
