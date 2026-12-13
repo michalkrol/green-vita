@@ -256,6 +256,12 @@ pub struct Settings {
     /// Hidden, 0.5.15: latency-probe button. 0 = Xbox/guide (default),
     /// 1 = Menu (in-game pause menu; includes the game's render queue).
     pub probe_button: u8,
+    /// Hidden, 0.5.16: decoder drain (streaming::video::drain). 0 = off
+    /// (dec_lag readout only, default), 1 = empty the decoder with
+    /// sceAvcdecDecodeStop before an IDR, 2 = recreate the decoder before an
+    /// IDR, 3 = up to 4 output pictures per decode call. Applies at the next
+    /// stream start. Edit settings.json.
+    pub decoder_drain: u8,
     /// 2b: direct present (own CDRAM buffers + SetFrameBuf IMMEDIATE). Default
     /// on. Turn OFF to use the SDL path so the debug HUD / latency square are
     /// visible -- that adds one frame of display latency.
@@ -328,6 +334,7 @@ impl Default for Settings {
             periodic_reset_mode: 0,
             periodic_reset_ms: 0,
             probe_button: 0,
+            decoder_drain: 0,
             color_profile: ColorProfile::default(),
             direct_present: true,
             swap_shoulders_and_triggers: false,

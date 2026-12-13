@@ -744,7 +744,7 @@ impl VideoRtp {
                 .idr_bytes
                 .fetch_add(data.len() as u64, Ordering::Relaxed);
         }
-        if !worker.submit_access_unit(data.to_vec(), self.source_frame_duration_us) {
+        if !worker.submit_access_unit(data.to_vec(), self.source_frame_duration_us, unit.has_idr) {
             // Perf-plan stage 3: a decode-queue rejection is our own
             // back-pressure, not stream damage — requesting a keyframe on top
             // of the dropped frame made the console send its largest frames

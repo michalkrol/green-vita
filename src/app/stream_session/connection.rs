@@ -143,6 +143,10 @@ impl App {
             .store(self.settings.probe_button, std::sync::atomic::Ordering::Relaxed);
         crate::api::streaming::rtc::session::PERIODIC_RESET_MS
             .store(self.settings.periodic_reset_ms, std::sync::atomic::Ordering::Relaxed);
+        // 0.5.16 hidden decoder drain mode (see streaming::video::drain).
+        crate::streaming::video::drain::DECODER_DRAIN
+            .store(self.settings.decoder_drain, std::sync::atomic::Ordering::Relaxed);
+        eprintln!("decoder drain mode: {}", self.settings.decoder_drain);
         // Latency profile (item 15): settings → stream start → the decode
         // bank admission limit (Fast = shallow, Smooth = deep).
         crate::streaming::video::worker::LATENCY_PROFILE.store(

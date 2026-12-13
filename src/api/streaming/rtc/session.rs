@@ -251,6 +251,10 @@ impl<B: RtcSessionBackend> RtcSession<B> {
                 keyframe_requested = true;
             }
         }
+        // 0.5.16: a decoder drain waits for an IDR (see streaming::video::drain).
+        if crate::streaming::video::drain::DRAIN_KEYFRAME_REQUEST.swap(false, Ordering::Relaxed) {
+            keyframe_requested = true;
+        }
         self.request_keyframe(keyframe_requested, now);
         // REMB-only feedback experiment: RTCP stays otherwise silent (no RR/SR),
         // but browsers continuously refresh the console's bandwidth estimate and

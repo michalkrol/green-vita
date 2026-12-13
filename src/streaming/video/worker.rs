@@ -1,6 +1,9 @@
-use super::decoder::HwVideoDecoder;
+use super::decoder::{DecodeStatus, HwVideoDecoder};
+use super::drain::{self, DrainPolicy};
 use super::metrics;
-use super::{DecodedFrame, DecoderConfig, DirectVideoOutput, DirectVideoTargetGuard};
+use super::{
+    DecodedFrame, DecoderConfig, DirectVideoOutput, DirectVideoTargetGuard, VideoTextureTarget,
+};
 use anyhow::{Context, Result};
 use crossbeam_channel::{Receiver, Sender, TrySendError, bounded, select_biased, unbounded};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -47,6 +50,19 @@ struct QueuedAccessUnit {
     data: Vec<u8>,
     queued_at: Instant,
     generation: u64,
+    /// 0.5.16: the AU holds an IDR (a decoder drain may run right before it).
+    is_idr: bool,
+}
+
+/// 0.5.16: what one queued AU did inside the decoder, for the drain policy.
+#[derive(Debug, Default, Clone, Copy)]
+struct DecodeReport {
+    /// `None` = not decoded (stale generation, no target, decoder error).
+    status: Option<DecodeStatus>,
+    /// The decoder was created right before this AU (start or error recovery).
+    recreated: bool,
+    /// A drain ran right before this AU; the method that took effect.
+    drained: Option<u8>,
 }
 
 enum DecoderCommand {
@@ -154,7 +170,12 @@ impl VideoDecodeWorker {
         })
     }
 
-    pub fn submit_access_unit(&self, data: Vec<u8>, source_frame_duration_us: Option<u64>) -> bool {
+    pub fn submit_access_unit(
+        &self,
+        data: Vec<u8>,
+        source_frame_duration_us: Option<u64>,
+        is_idr: bool,
+    ) -> bool {
         if let Some(duration) = source_frame_duration_us
             .filter(|d| (MIN_DECODE_INTERVAL_US..=MAX_DECODE_INTERVAL_US).contains(d))
         {
@@ -211,6 +232,7 @@ impl VideoDecodeWorker {
             data,
             queued_at: Instant::now(),
             generation: self.generation.load(Ordering::Acquire),
+            is_idr,
         };
         match self.access_units.try_send(access_unit) {
             Ok(()) => true,
@@ -279,6 +301,11 @@ fn run_decode_loop(
     let mut decoder = Some(initial_decoder);
     let mut present_gap_ms = PRESENT_GAP_MS;
     let mut frames_decoded: u64 = 0;
+    // 0.5.16 decoder drain (see `drain`): the mode is re-read per AU because
+    // the hidden setting is stored at stream start, possibly after spawn.
+    let mut policy = DrainPolicy::new(drain::DECODER_DRAIN.load(Ordering::Relaxed));
+    let mut logged_depth: Option<u32> = None;
+    let mut slow_frames: u32 = 0;
 
     loop {
         select_biased! {
@@ -291,13 +318,24 @@ fn run_decode_loop(
             },
             recv(access_units) -> access_unit => {
                 let Ok(access_unit) = access_unit else { break };
+                let mode = drain::DECODER_DRAIN.load(Ordering::Relaxed);
+                if mode != policy.mode() {
+                    policy = DrainPolicy::new(mode);
+                    drain::note(|| format!("mode={mode}"));
+                }
+                let drain_method = if policy.drain_before(access_unit.is_idr) {
+                    mode
+                } else {
+                    drain::MODE_OFF
+                };
+                let slots = drain::output_slots(mode);
                 // B4: decoder-owned display. Every AU is decoded into a free
                 // display buffer and put on screen at once (IMMEDIATE, tearing
                 // accepted); nothing waits for the UI or the vblank, so no
                 // backlog builds and nothing needs retiring.
                 if crate::shell::direct_present::DECODER_PRESENTS.load(Ordering::Relaxed) {
                     let hw_before = metrics::METRICS.hw_buffered.load(Ordering::Relaxed);
-                    decode_queued_access_unit(
+                    let report = decode_queued_access_unit(
                         &mut decoder,
                         config,
                         &generation,
@@ -308,16 +346,34 @@ fn run_decode_loop(
                         false,
                         None,
                         true,
+                        drain_method,
+                        slots,
                     );
+                    let drained = observe_decode(&mut policy, &report, &mut logged_depth);
+                    if drained {
+                        slow_frames = drain::POST_DRAIN_SLOW_FRAMES;
+                    }
                     frames_decoded += 1;
+                    // A restarted decoder may keep its first IDR back once;
+                    // that is the drain's floor, not a pacing problem.
                     if frames_decoded > PRESENT_WARMUP_FRAMES
+                        && !drained
+                        && !report.recreated
                         && metrics::METRICS.hw_buffered.load(Ordering::Relaxed) != hw_before
                         && present_gap_ms < PRESENT_GAP_MAX_MS
                     {
                         present_gap_ms *= 2;
                         eprintln!("hw_buffered after warm-up: decode gap -> {present_gap_ms} ms");
                     }
-                    sleep(Duration::from_millis(present_gap_ms));
+                    // 0.5.16: the restarted decoder gets the widest gap for a
+                    // while so a burst behind the IDR does not park again.
+                    let gap_ms = if slow_frames > 0 {
+                        slow_frames -= 1;
+                        PRESENT_GAP_MAX_MS
+                    } else {
+                        present_gap_ms
+                    };
+                    sleep(Duration::from_millis(gap_ms));
                     continue;
                 }
                 // Perf-plan stage 3c (2026-11-26): when a newer access unit is
@@ -360,7 +416,7 @@ fn run_decode_loop(
                     metrics::METRICS.skipped.fetch_add(1, Ordering::Relaxed);
                     continue;
                 }
-                decode_queued_access_unit(
+                let report = decode_queued_access_unit(
                     &mut decoder,
                     config,
                     &generation,
@@ -371,7 +427,10 @@ fn run_decode_loop(
                     retire,
                     scratch,
                     false,
+                    drain_method,
+                    slots,
                 );
+                observe_decode(&mut policy, &report, &mut logged_depth);
                 // Stage 3c, revision 2 (2026-11-26): the retire path is kept but
                 // the pace sleep is NO LONGER skipped for retired AUs. The first
                 // revision slept only for fresh frames, so a backlog drained at
@@ -397,21 +456,27 @@ fn decode_queued_access_unit(
     retire: bool,
     scratch: Option<DirectVideoTargetGuard<'_>>,
     present: bool,
-) {
+    drain_method: u8,
+    slots: usize,
+) -> DecodeReport {
+    let mut report = DecodeReport::default();
     if access_unit.generation != generation.load(Ordering::Acquire) {
-        return;
+        return report;
     }
 
     if decoder.is_none() {
         match HwVideoDecoder::new(config) {
-            Ok(new_decoder) => *decoder = Some(new_decoder),
+            Ok(new_decoder) => {
+                *decoder = Some(new_decoder);
+                report.recreated = true;
+            }
             Err(error) => {
                 publish_result(
                     latest_result,
                     result_ready,
                     Err(format!("failed to recreate H264 decoder: {error:#}")),
                 );
-                return;
+                return report;
             }
         }
     }
@@ -423,7 +488,7 @@ fn decode_queued_access_unit(
         None if present => {
             let Some(target) = direct_output.lock_present_target() else {
                 metrics::METRICS.skipped.fetch_add(1, Ordering::Relaxed);
-                return;
+                return report;
             };
             target
         }
@@ -432,29 +497,67 @@ fn decode_queued_access_unit(
                 // Do not decode until the renderer has registered its two GXM textures. There is no
                 // legacy output buffer to copy from anymore.
                 metrics::METRICS.skipped.fetch_add(1, Ordering::Relaxed);
-                return;
+                return report;
             };
             target
         }
     };
+    // 0.5.16 drain: empty the decoder right before this IDR, into the buffer
+    // the IDR is decoded into next, so the stale pictures are never shown. A
+    // decoder created just now is empty already.
+    if drain_method != drain::MODE_OFF && !report.recreated {
+        report.drained = drain_decoder(decoder, config, direct_target.target, drain_method);
+        if decoder.is_none() {
+            publish_result(
+                latest_result,
+                result_ready,
+                Err("failed to recreate H264 decoder for a drain".to_owned()),
+            );
+            return report;
+        }
+    }
+
     // Measure the hardware call and contain an unexpected decoder panic inside its worker.
     let decode_started_at = Instant::now();
-    let decode_result = catch_unwind(AssertUnwindSafe(|| {
-        decoder
-            .as_mut()
-            .expect("decoder recreated above")
-            .decode(&access_unit.data, direct_target.target)
-    }));
+    let mut decode_result = decode_caught(decoder, &access_unit.data, direct_target.target, slots);
+    if report.drained == Some(drain::MODE_STOP) && !matches!(decode_result, Ok(Ok(_))) {
+        // The stopped decoder refused the IDR: recreate it and decode the IDR
+        // again rather than lose it (a lost IDR freezes until the next one).
+        drain::note(|| "drain: IDR refused after stop; recreating and decoding it again".to_owned());
+        *decoder = None;
+        match HwVideoDecoder::new(config) {
+            Ok(new_decoder) => {
+                *decoder = Some(new_decoder);
+                report.drained = Some(drain::MODE_RECREATE);
+                decode_result =
+                    decode_caught(decoder, &access_unit.data, direct_target.target, slots);
+            }
+            Err(error) => {
+                publish_result(
+                    latest_result,
+                    result_ready,
+                    Err(format!("failed to recreate H264 decoder: {error:#}")),
+                );
+                return report;
+            }
+        }
+    }
     metrics::METRICS.decode_us.store(
         decode_started_at.elapsed().as_micros() as u64,
         Ordering::Relaxed,
     );
     if access_unit.generation != generation.load(Ordering::Acquire) {
-        return;
+        return report;
     }
 
     match decode_result {
-        Ok(Ok(true)) => {
+        Ok(Ok(status @ DecodeStatus::Picture { extra, .. })) => {
+            report.status = Some(status);
+            if extra > 0 {
+                metrics::METRICS
+                    .dec_extra
+                    .fetch_add(u64::from(extra), Ordering::Relaxed);
+            }
             if retire {
                 // Stage 3: the picture is stale (a newer access unit was
                 // queued behind it). It is retired before display — the
@@ -514,7 +617,8 @@ fn decode_queued_access_unit(
                 );
             }
         }
-        Ok(Ok(false)) => {
+        Ok(Ok(DecodeStatus::Parked)) => {
+            report.status = Some(DecodeStatus::Parked);
             metrics::METRICS.hw_buffered.fetch_add(1, Ordering::Relaxed);
         }
         Ok(Err(error)) => {
@@ -531,6 +635,113 @@ fn decode_queued_access_unit(
             );
         }
     }
+    report
+}
+
+/// One decode call with an unexpected decoder panic contained.
+fn decode_caught(
+    decoder: &mut Option<HwVideoDecoder>,
+    data: &[u8],
+    target: VideoTextureTarget,
+    slots: usize,
+) -> std::thread::Result<Result<DecodeStatus>> {
+    catch_unwind(AssertUnwindSafe(|| {
+        decoder
+            .as_mut()
+            .expect("decoder present")
+            .decode(data, target, slots)
+    }))
+}
+
+/// 0.5.16: empties the decoder before an IDR. Method 1 = sceAvcdecDecodeStop
+/// (falls back to recreating when it fails), 2 = recreate. Returns the method
+/// that took effect; leaves `decoder` None only when recreating failed.
+fn drain_decoder(
+    decoder: &mut Option<HwVideoDecoder>,
+    config: DecoderConfig,
+    target: VideoTextureTarget,
+    method: u8,
+) -> Option<u8> {
+    let started_at = Instant::now();
+    if method == drain::MODE_STOP {
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            decoder
+                .as_mut()
+                .expect("decoder present")
+                .drain_parked(target)
+        }));
+        match result {
+            Ok(Ok(pictures)) => {
+                let took_us = started_at.elapsed().as_micros();
+                drain::note(|| format!("drain: stop ok, {pictures} pictures out, {took_us} us"));
+                metrics::METRICS.dec_drains.fetch_add(1, Ordering::Relaxed);
+                return Some(drain::MODE_STOP);
+            }
+            Ok(Err(error)) => drain::note(|| format!("drain: stop failed ({error:#}); recreating")),
+            Err(_) => drain::note(|| "drain: stop panicked; recreating".to_owned()),
+        }
+    }
+    *decoder = None;
+    match HwVideoDecoder::new(config) {
+        Ok(new_decoder) => {
+            *decoder = Some(new_decoder);
+            let took_us = started_at.elapsed().as_micros();
+            drain::note(|| format!("drain: recreated, {took_us} us"));
+            metrics::METRICS.dec_drains.fetch_add(1, Ordering::Relaxed);
+            Some(drain::MODE_RECREATE)
+        }
+        Err(error) => {
+            drain::note(|| format!("drain: recreate failed: {error:#}"));
+            None
+        }
+    }
+}
+
+/// 0.5.16: feeds one decode into the drain policy, keeps `dec_lag` current
+/// and logs depth changes. Returns `true` when a drain ran before this AU.
+fn observe_decode(
+    policy: &mut DrainPolicy,
+    report: &DecodeReport,
+    logged_depth: &mut Option<u32>,
+) -> bool {
+    let now = Instant::now();
+    if report.recreated {
+        policy.on_restarted(now, false);
+        drain::note(|| "decoder created".to_owned());
+    }
+    if let Some(method) = report.drained {
+        let before = policy.depth();
+        policy.on_restarted(now, true);
+        drain::DRAIN_KEYFRAME_REQUEST.store(false, Ordering::Relaxed);
+        drain::note(|| format!("drained: method={method} depth_before={before}"));
+    }
+    match report.status {
+        Some(DecodeStatus::Parked) => policy.on_parked(now),
+        Some(DecodeStatus::Picture { lag, extra }) => {
+            metrics::METRICS
+                .dec_lag
+                .store(lag.map_or(-1, i64::from), Ordering::Relaxed);
+            if let Some(floor) = policy.on_picture(lag) {
+                drain::note(|| format!("floor={floor}"));
+            }
+            if extra > 0 {
+                drain::note(|| format!("multi: {extra} older picture(s) out, lag={lag:?}"));
+            }
+        }
+        None => {}
+    }
+    let depth = policy.depth();
+    if *logged_depth != Some(depth) {
+        *logged_depth = Some(depth);
+        let source = if policy.lag().is_some() { "pts" } else { "parks" };
+        drain::note(|| format!("depth={depth} src={source}"));
+    }
+    if policy.poll(now) {
+        drain::DRAIN_KEYFRAME_REQUEST.store(true, Ordering::Relaxed);
+        let floor = policy.floor();
+        drain::note(|| format!("ask keyframe: depth={depth} floor={floor}"));
+    }
+    report.drained.is_some()
 }
 
 fn publish_result(

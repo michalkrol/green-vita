@@ -136,6 +136,13 @@ pub(crate) struct MetricsSnapshot {
     // 0.5.12: latency probe result (press -> reaction AU complete, ms) that
     // landed in this second; 0 = none.
     pub(crate) probe_ms: u64,
+    // 0.5.16: pictures parked inside sceAvcdec, read back from the pts tags
+    // on the last picture out (-1 = not echoed / none yet); decoder drains
+    // this second; older pictures handed out together with the newest
+    // (drain mode 3) this second.
+    pub(crate) dec_lag: i64,
+    pub(crate) dec_drains: u64,
+    pub(crate) dec_extra: u64,
 }
 
 pub(crate) struct VideoMetrics {
@@ -264,6 +271,10 @@ pub(crate) struct VideoMetrics {
     pub(crate) au_scratch: AtomicU64,
     pub(crate) input_sent: AtomicU64,
     pub(crate) probe_ms: AtomicU64,
+    // 0.5.16 decoder drain; see MetricsSnapshot.
+    pub(crate) dec_lag: AtomicI64,
+    pub(crate) dec_drains: AtomicU64,
+    pub(crate) dec_extra: AtomicU64,
 }
 
 pub(crate) static METRICS: VideoMetrics = VideoMetrics {
@@ -378,6 +389,9 @@ pub(crate) static METRICS: VideoMetrics = VideoMetrics {
     au_scratch: AtomicU64::new(0),
     input_sent: AtomicU64::new(0),
     probe_ms: AtomicU64::new(0),
+    dec_lag: AtomicI64::new(-1),
+    dec_drains: AtomicU64::new(0),
+    dec_extra: AtomicU64::new(0),
 };
 
 
@@ -398,6 +412,8 @@ pub(crate) fn init_csv_log() {
         old.flush();
     }
     *METRICS_CSV_LOG.lock().unwrap() = Some(crate::streaming::video::metrics_log::MetricsCsvLog::new());
+    // 0.5.16: the decoder drain log shares the CSV's session lifetime.
+    crate::streaming::video::drain::begin_session();
 }
 
 pub fn video_performance_summary() -> String {
@@ -433,7 +449,7 @@ pub fn video_performance_summary() -> String {
         METRICS.sr_clock_offset_ms.load(Ordering::Relaxed),
     );
     let line2 = format!(
-        "r:{rtp_average}/{rtp_max} rs:{} rst:{} wk:{} ab:{} hold:{}/{}/{} iv:{} qf:{} fl:{} tw:{}/{}/{} stride:{} md:{} pick:{} pickMax:{} rxd:{} rcpu:{} ui:{} uw:{} kf:{} idr:{} scr:{}",
+        "r:{rtp_average}/{rtp_max} rs:{} rst:{} wk:{} ab:{} hold:{}/{}/{} iv:{} qf:{} fl:{} tw:{}/{}/{} stride:{} md:{} pick:{} pickMax:{} rxd:{} rcpu:{} ui:{} uw:{} kf:{} idr:{} scr:{} dl:{}",
         METRICS.resyncs.load(Ordering::Relaxed),
         METRICS.resets.load(Ordering::Relaxed),
         METRICS.rtp_wait_drops.load(Ordering::Relaxed),
@@ -458,6 +474,7 @@ pub fn video_performance_summary() -> String {
         METRICS.kf_req.load(Ordering::Relaxed),
         METRICS.idr_bytes.load(Ordering::Relaxed) / 1024,
         METRICS.au_scratch.load(Ordering::Relaxed),
+        METRICS.dec_lag.load(Ordering::Relaxed),
     );
     // HUD vt segment: vt_max_0..5 and vt_exit_count
     let vt_segment = format!(
@@ -598,6 +615,10 @@ pub(crate) fn drain_metrics() -> MetricsSnapshot {
         au_scratch: METRICS.au_scratch.swap(0, Ordering::Relaxed),
         input_sent: METRICS.input_sent.swap(0, Ordering::Relaxed),
         probe_ms: METRICS.probe_ms.swap(0, Ordering::Relaxed),
+        // Gauge: the depth persists until the next picture says otherwise.
+        dec_lag: METRICS.dec_lag.load(Ordering::Relaxed),
+        dec_drains: METRICS.dec_drains.swap(0, Ordering::Relaxed),
+        dec_extra: METRICS.dec_extra.swap(0, Ordering::Relaxed),
     }
 }
 
@@ -694,6 +715,9 @@ pub(crate) fn reset_session_metrics() {
     METRICS.au_scratch.store(0, Ordering::Relaxed);
     METRICS.input_sent.store(0, Ordering::Relaxed);
     METRICS.probe_ms.store(0, Ordering::Relaxed);
+    METRICS.dec_lag.store(-1, Ordering::Relaxed);
+    METRICS.dec_drains.store(0, Ordering::Relaxed);
+    METRICS.dec_extra.store(0, Ordering::Relaxed);
 }
 
     /// Flush the RAM-buffered metrics CSV log to disk once at session end.
@@ -705,4 +729,5 @@ pub(crate) fn reset_session_metrics() {
             log.flush();
         }
         *log = None;
+        crate::streaming::video::drain::flush();
     }
