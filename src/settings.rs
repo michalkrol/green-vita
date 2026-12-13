@@ -239,6 +239,12 @@ pub struct Settings {
     /// plan found it regresses good links (3.2x less damage on bad links, but
     /// regressions on good ones). Toggle via settings.json or at compile time.
     pub manual_twcc_60ms: bool,
+    /// Hidden (no settings row), 0.5.13 resolution experiment: bitmask of
+    /// levers asking the console for 960x540 (1 = dimensionschanged,
+    /// 2 = device-info displayInfo, 4 = H.264 level 3.1, 8 = VideoPreference).
+    /// Default 0 = off.
+    /// Applies at the next stream start. Edit settings.json.
+    pub resolution_lever: u8,
     /// 2b: direct present (own CDRAM buffers + SetFrameBuf IMMEDIATE). Default
     /// on. Turn OFF to use the SDL path so the debug HUD / latency square are
     /// visible -- that adds one frame of display latency.
@@ -306,6 +312,7 @@ impl Default for Settings {
             repair_window: RepairWindow::default(),
             latency_profile: LatencyProfile::default(),
             manual_twcc_60ms: false,
+            resolution_lever: 0,
             color_profile: ColorProfile::default(),
             direct_present: true,
             swap_shoulders_and_triggers: false,

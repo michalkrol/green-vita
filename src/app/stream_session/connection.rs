@@ -130,6 +130,10 @@ impl App {
         // rtp::receive + media::send_twcc.
         // Hidden config (no settings row): manual 60 ms TWCC, default off.
         crate::api::streaming::rtc::rtp::set_manual_twcc(self.settings.manual_twcc_60ms);
+        // 0.5.13 resolution experiment (hidden, bitmask; see resolution_lever).
+        crate::streaming::video::resolution_lever::BITS
+            .store(self.settings.resolution_lever, std::sync::atomic::Ordering::Relaxed);
+        eprintln!("resolution lever bits: {}", self.settings.resolution_lever);
         // Latency profile (item 15): settings → stream start → the decode
         // bank admission limit (Fast = shallow, Smooth = deep).
         crate::streaming::video::worker::LATENCY_PROFILE.store(

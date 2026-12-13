@@ -2,7 +2,6 @@ use crate::api::streaming::rtc::session::RtcSessionBackend;
 use crate::api_xbox::streaming::control::channel::{self, HandshakeStage};
 use crate::api_xbox::streaming::control::input::{InputQueue, PointerFrame};
 use crate::streaming::input::{GamepadFrame, PointerEvent};
-use crate::streaming::video::{STREAM_HEIGHT, STREAM_WIDTH};
 use bytes::BytesMut;
 use std::time::{Duration, Instant};
 use crate::api::streaming::rtc::peer::FeedbackPeer as RTCPeerConnection;
@@ -191,10 +190,11 @@ impl XboxRtcProtocol {
     /// rebuild, which drains its internal queue — the only known lever that resets
     /// accumulated console-side backlog mid-session.
     fn notify_stream_flush_inner(&mut self, peer: &mut RTCPeerConnection) {
+        let (base_w, base_h) = crate::streaming::video::resolution_lever::requested_size();
         let (width, height) = if self.flush_size_toggle {
-            (STREAM_WIDTH, STREAM_HEIGHT)
+            (base_w, base_h)
         } else {
-            (STREAM_WIDTH - 16, STREAM_HEIGHT - 8)
+            (base_w - 16, base_h - 8)
         };
         self.flush_size_toggle = !self.flush_size_toggle;
         if let Some(mut control_channel) = peer.data_channel(self.channel_ids.control) {
