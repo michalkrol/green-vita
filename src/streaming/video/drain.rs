@@ -208,9 +208,28 @@ impl DrainPolicy {
         false
     }
 
-    /// Drain right before decoding this AU?
-    pub(crate) fn drain_before(&self, is_idr: bool) -> bool {
-        is_idr && self.drains() && self.pending_since.is_some()
+    /// Drain right before decoding this AU? Yes for any IDR while a
+    /// requested drain is pending; and (0.5.20) for an IDR the console sent
+    /// anyway whenever the depth is above the floor at all, even +1, since
+    /// it costs no keyframe -- only the ~100 ms restart blip.
+    pub(crate) fn drain_before(&self, is_idr: bool, now: Instant) -> bool {
+        if !is_idr || !self.drains() {
+            return false;
+        }
+        self.pending_since.is_some() || self.natural_drain_due(now)
+    }
+
+    /// An unrequested IDR is worth draining on: floor known, depth above it,
+    /// no park for `SETTLE` (the burst is over), `COOLDOWN` since the last.
+    pub(crate) fn natural_drain_due(&self, now: Instant) -> bool {
+        !self.floor_pending
+            && self.depth() > self.floor
+            && self
+                .last_park_at
+                .is_none_or(|at| now.duration_since(at) >= SETTLE)
+            && self
+                .last_drain_at
+                .is_none_or(|at| now.duration_since(at) >= COOLDOWN)
     }
 }
 
@@ -342,7 +361,7 @@ mod tests {
                 policy.on_parked(at(base, 100));
             }
             assert!(!policy.poll(at(base, 10_000)));
-            assert!(!policy.drain_before(true));
+            assert!(!policy.drain_before(true, at(base, 10_000)));
         }
     }
 
@@ -356,10 +375,10 @@ mod tests {
         assert_eq!(policy.depth(), 15);
         assert!(!policy.poll(at(base, 1_000)), "inside the settle window");
         assert!(policy.poll(at(base, 1_500)));
-        assert!(!policy.drain_before(false));
+        assert!(!policy.drain_before(false, at(base, 1_500)));
         assert!(!policy.poll(at(base, 2_000)));
         assert!(policy.poll(at(base, 2_500)));
-        assert!(policy.drain_before(true));
+        assert!(policy.drain_before(true, at(base, 2_500)));
     }
 
     #[test]
@@ -380,6 +399,27 @@ mod tests {
         assert!(!policy.poll(at(base, 60_000)), "+1 is not worth a drain");
         policy.on_parked(at(base, 61_000));
         assert!(policy.poll(at(base, 62_100)));
+    }
+
+    #[test]
+    fn natural_idr_drains_plus_one_without_asking() {
+        let base = Instant::now();
+        let mut policy = started(MODE_RESTART, base);
+        policy.on_parked(at(base, 3_000));
+        assert!(!policy.poll(at(base, 10_000)), "+1 never requests a keyframe");
+        assert!(!policy.drain_before(false, at(base, 10_000)));
+        assert!(!policy.drain_before(true, at(base, 3_500)), "burst not settled");
+        assert!(policy.drain_before(true, at(base, 10_000)));
+        policy.on_restarted(at(base, 10_000), true);
+        for i in 0..5 {
+            policy.on_parked(at(base, 10_000 + i * 10));
+        }
+        policy.on_picture(None);
+        assert!(!policy.drain_before(true, at(base, 20_000)), "back at the floor");
+        policy.on_parked(at(base, 11_000));
+        assert!(!policy.drain_before(true, at(base, 14_000)), "cooldown");
+        assert!(policy.drain_before(true, at(base, 15_100)));
+        assert!(!DrainPolicy::new(MODE_OFF).drain_before(true, at(base, 60_000)));
     }
 
     #[test]

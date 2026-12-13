@@ -324,7 +324,12 @@ fn run_decode_loop(
                     policy = DrainPolicy::new(mode);
                     drain::note(|| format!("mode={mode}"));
                 }
-                let drain_method = if policy.drain_before(access_unit.is_idr) {
+                let drain_method = if policy.drain_before(access_unit.is_idr, Instant::now()) {
+                    if !policy.pending() {
+                        let depth = policy.depth();
+                        let floor = policy.floor();
+                        drain::note(|| format!("drain on a natural IDR: depth={depth} floor={floor}"));
+                    }
                     mode
                 } else {
                     drain::MODE_OFF
