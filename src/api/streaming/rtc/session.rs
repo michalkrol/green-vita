@@ -34,6 +34,14 @@ const DROP_FLUSH_THRESHOLD: u64 = 25;
 /// validated observe-only first: with this false the HUD shows live lag/lagMax
 /// while flush behaviour is unchanged (the drop-count trigger still applies).
 const LAG_FLUSH_ENABLED: bool = false;
+/// 0.5.8 experiment (2026-12-13): ask for a keyframe at least this often,
+/// whatever the damage. Hypothesis: a queue builds up on the console (before
+/// RTP stamping, invisible to our arrival metrics) and a keyframe request
+/// resets it. Evidence: user-felt lag rose in the sessions with few keyframe
+/// requests (repair Short ~21 IDR/min: +300 ms; 0.5.7 reorder fix ~3 IDR/min:
+/// lag grew through the session) and not with ~40/min (pre-fix false damage).
+/// `None` disables it.
+const PERIODIC_KEYFRAME_INTERVAL: Option<Duration> = Some(Duration::from_secs(5));
 const INITIAL_VIDEO_GRACE: Duration = Duration::from_millis(500);
 const INITIAL_VIDEO_KEYFRAME_INTERVAL: Duration = Duration::from_millis(500);
 /// When true, no keyframe requests are sent (initial watchdog, recovery PLI).
@@ -194,6 +202,15 @@ impl<B: RtcSessionBackend> RtcSession<B> {
         }
         if !SUPPRESS_KEYFRAME_REQUESTS && self.initial_video_keyframe_due(now) {
             eprintln!("No initial video RTP after WebRTC connected; requesting a keyframe");
+            keyframe_requested = true;
+        }
+        if let Some(interval) = PERIODIC_KEYFRAME_INTERVAL
+            && !SUPPRESS_KEYFRAME_REQUESTS
+            && self.connection_state == RTCPeerConnectionState::Connected
+            && self
+                .last_keyframe_request
+                .is_none_or(|at| now.duration_since(at) >= interval)
+        {
             keyframe_requested = true;
         }
         self.request_keyframe(keyframe_requested, now);
