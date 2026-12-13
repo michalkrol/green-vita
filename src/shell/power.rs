@@ -124,3 +124,26 @@ impl Drop for StreamingPowerGuard {
         eprintln!("streaming power profile restored");
     }
 }
+
+/// B2 (2026-12-13): record one thread-pin result in
+/// `ux0:data/xcloud-rust/affinity.txt` so the placement can be verified with an
+/// FTP pull (the eprintln! output is not visible on device). `first` truncates
+/// the file (main thread, app start); every later pin appends a line.
+pub(crate) fn note_thread_pin(thread: &str, mask: u32, result: i32, first: bool) {
+    #[cfg(target_os = "vita")]
+    {
+        use std::io::Write;
+        let _ = std::fs::create_dir_all("ux0:data/xcloud-rust");
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .append(!first)
+            .truncate(first)
+            .open("ux0:data/xcloud-rust/affinity.txt");
+        if let Ok(mut file) = file {
+            let _ = writeln!(file, "{thread} mask={mask:#x} result={result:#x}");
+        }
+    }
+    #[cfg(not(target_os = "vita"))]
+    let _ = (thread, mask, result, first);
+}

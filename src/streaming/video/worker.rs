@@ -239,6 +239,12 @@ fn pin_decoder_thread() {
             vitasdk_sys::SCE_KERNEL_CPU_MASK_USER_2 as i32,
         )
     };
+    crate::shell::power::note_thread_pin(
+        "decoder",
+        vitasdk_sys::SCE_KERNEL_CPU_MASK_USER_2,
+        result,
+        false,
+    );
     if result < 0 {
         eprintln!("Failed to pin video decoder thread to user CPU 2: {result:#x}");
     }

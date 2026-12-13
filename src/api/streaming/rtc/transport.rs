@@ -189,13 +189,19 @@ impl RtcTransport {
         thread::Builder::new()
             .name("rtc-recv".into())
             .spawn(move || {
-                // Pin RX to its own core so render/GUI load on the main thread
-                // cannot delay datagram pickup; main thread pins itself to core 0.
+                // Pin RX away from the UI thread (core 0) so render/GUI load
+                // cannot delay datagram pickup. B2 (2026-12-13): the old mask
+                // `0b0010` is not a user-core mask, so this pin never applied.
+                // Core 2, not core 1: the RTC worker runs on core 1 at
+                // TIME_CRITICAL and would starve RX for the whole SRTP decrypt
+                // of a burst; core 2's decoder thread mostly waits on hardware.
                 unsafe {
+                    let mask = vitasdk_sys::SCE_KERNEL_CPU_MASK_USER_2;
                     let result = vitasdk_sys::sceKernelChangeThreadCpuAffinityMask(
                         vitasdk_sys::SCE_KERNEL_THREAD_ID_SELF as _,
-                        0b0010,
+                        mask as _,
                     );
+                    crate::shell::power::note_thread_pin("rtc-recv", mask, result, false);
                     if result != 0 {
                         eprintln!("rtc-recv affinity pin failed: {result}");
                     }

@@ -53,10 +53,15 @@ fn main() -> anyhow::Result<()> {
     // Pin the main/UI thread to CPU0 so the rtc-recv RX thread (core 1) is never
     // starved by render/GUI load; failures are non-fatal (mask may be restricted).
     unsafe {
+        // B2 (2026-12-13): was `0b0001`, which is not a user-core mask (valid:
+        // SCE_KERNEL_CPU_MASK_USER_0/1/2 = 0x10000/0x20000/0x40000), so the
+        // pin silently failed and the UI thread floated onto every core.
+        let mask = vitasdk_sys::SCE_KERNEL_CPU_MASK_USER_0;
         let result = vitasdk_sys::sceKernelChangeThreadCpuAffinityMask(
             vitasdk_sys::SCE_KERNEL_THREAD_ID_SELF as _,
-            0b0001,
+            mask as _,
         );
+        shell::power::note_thread_pin("main", mask, result, true);
         if result != 0 {
             eprintln!("main thread affinity pin failed: {result}");
         }

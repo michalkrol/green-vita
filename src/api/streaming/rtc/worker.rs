@@ -227,6 +227,12 @@ fn prioritize_rtc_thread() {
             vitasdk_sys::SCE_KERNEL_CPU_MASK_USER_1 as i32,
         )
     };
+    crate::shell::power::note_thread_pin(
+        "rtc",
+        vitasdk_sys::SCE_KERNEL_CPU_MASK_USER_1,
+        affinity_result,
+        false,
+    );
     if affinity_result < 0 {
         eprintln!("Failed to pin RTC thread to user CPU 1: {affinity_result:#x}");
     }
