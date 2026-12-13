@@ -190,7 +190,7 @@ impl XboxRtcProtocol {
     /// rebuild, which drains its internal queue — the only known lever that resets
     /// accumulated console-side backlog mid-session.
     fn notify_stream_flush_inner(&mut self, peer: &mut RTCPeerConnection) {
-        let (base_w, base_h) = crate::streaming::video::resolution_lever::requested_size();
+        let (base_w, base_h) = (crate::streaming::video::STREAM_WIDTH, crate::streaming::video::STREAM_HEIGHT);
         let (width, height) = if self.flush_size_toggle {
             (base_w, base_h)
         } else {

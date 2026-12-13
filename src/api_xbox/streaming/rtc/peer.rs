@@ -153,8 +153,7 @@ fn register_vita_codecs(media_engine: &mut MediaEngine, video_fps: u32, video_h2
 }
 
 fn h264_profile_level_id(video_fps: u32, video_h264_profile: H264Profile) -> &'static str {
-    use crate::streaming::video::resolution_lever as lever;
-    let level_32 = video_fps > 30 && !lever::on(lever::H264_LEVEL_31);
+    let level_32 = video_fps > 30;
     match (video_h264_profile, level_32) {
         (H264Profile::Baseline, false) => "42e01f",
         (H264Profile::Baseline, true) => "42e020",

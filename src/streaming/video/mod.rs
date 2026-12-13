@@ -12,42 +12,6 @@ pub const STREAM_HEIGHT: u32 = 720;
 pub const HW_OUTPUT_WIDTH: u32 = 960;
 pub const HW_OUTPUT_HEIGHT: u32 = 544;
 
-/// 0.5.13 resolution experiment (hidden setting `resolution_lever`, bitmask,
-/// set at stream start before the session request). Every lever asks the
-/// console for 960x540 -- the Vita panel is 960x544, so 720p is ~1.8x more
-/// pixels than are shown. The decoder is initialised for up to 1280x720 and
-/// always scales to the 960x544 output, so smaller streams need no change.
-/// Whether the console obeys is read objectively from `enc_width/enc_height`.
-pub mod resolution_lever {
-    use std::sync::atomic::{AtomicU8, Ordering};
-    pub static BITS: AtomicU8 = AtomicU8::new(0);
-    /// Control channel `dimensionschanged` (startup + lag flush) at 960x540.
-    pub const DIMENSIONS: u8 = 1;
-    /// `X-MS-Device-Info` header `displayInfo` 960x540.
-    pub const DEVICE_INFO: u8 = 2;
-    /// SDP `profile-level-id` level 3.1 even at 60 fps (3.2 is the minimum
-    /// for 720p60; 3.1 permits 720p30 or <= 1800 MBs at 60 fps).
-    pub const H264_LEVEL_31: u8 = 4;
-    /// Control channel `VideoPreference` width/height 960x540.
-    pub const VIDEO_PREFERENCE: u8 = 8;
-    pub const REQUEST_WIDTH: u32 = 960;
-    pub const REQUEST_HEIGHT: u32 = 540;
-    pub fn on(bit: u8) -> bool {
-        BITS.load(Ordering::Relaxed) & bit != 0
-    }
-    /// Size asserted in `dimensionschanged`.
-    pub fn requested_size() -> (u32, u32) {
-        size_if(DIMENSIONS)
-    }
-    /// Size for the lever `bit`: 960x540 when on, else the 1280x720 default.
-    pub fn size_if(bit: u8) -> (u32, u32) {
-        if on(bit) {
-            (REQUEST_WIDTH, REQUEST_HEIGHT)
-        } else {
-            (super::STREAM_WIDTH, super::STREAM_HEIGHT)
-        }
-    }
-}
 pub(crate) const DEFAULT_VIDEO_FPS: u32 = 30;
 pub(crate) const UNLOCKED_VIDEO_FPS: u32 = 60;
 /// B4 (2026-12-13): 4 display buffers + 1 scratch. With the decoder flipping
@@ -330,24 +294,4 @@ pub struct DecoderConfig {
     pub output_height: u32,
     /// Hardware decoder output color profile (see `ColorProfile`).
     pub color_profile: ColorProfile,
-}
-
-#[cfg(test)]
-mod resolution_lever_tests {
-    use super::resolution_lever::*;
-    use std::sync::atomic::Ordering;
-
-    #[test]
-    fn levers_switch_independently() {
-        BITS.store(0, Ordering::Relaxed);
-        assert_eq!(requested_size(), (1280, 720));
-        assert_eq!(size_if(VIDEO_PREFERENCE), (1280, 720));
-        BITS.store(VIDEO_PREFERENCE, Ordering::Relaxed);
-        assert_eq!(requested_size(), (1280, 720));
-        assert_eq!(size_if(VIDEO_PREFERENCE), (960, 540));
-        BITS.store(DIMENSIONS | DEVICE_INFO, Ordering::Relaxed);
-        assert_eq!(requested_size(), (960, 540));
-        assert!(on(DEVICE_INFO) && !on(H264_LEVEL_31));
-        BITS.store(0, Ordering::Relaxed);
-    }
 }

@@ -1,4 +1,5 @@
 use rtc::data_channel::RTCDataChannelId;
+use crate::streaming::video::{STREAM_HEIGHT, STREAM_WIDTH};
 use crate::api::streaming::rtc::peer::FeedbackPeer as RTCPeerConnection;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -34,9 +35,9 @@ pub(in crate::api_xbox::streaming) fn handle_data_channel_message(
     if let Some(mut control_channel) = pc.data_channel(ids.control) {
         let _ = control_channel.send_text(authorization_request().to_string());
         let _ = control_channel.send_text(gamepad_changed(0, true).to_string());
-        use crate::streaming::video::resolution_lever as lever;
-        let (pref_w, pref_h) = lever::size_if(lever::VIDEO_PREFERENCE);
-        let _ = control_channel.send_text(video_preference(pref_w, pref_h, video_fps).to_string());
+        let _ = control_channel.send_text(
+            video_preference(STREAM_WIDTH, STREAM_HEIGHT, video_fps).to_string(),
+        );
     }
     if let Some(mut message_channel) = pc.data_channel(ids.message) {
         for message in startup_messages(video_fps) {
@@ -166,7 +167,7 @@ pub fn dimensions_changed_message(width: u32, height: u32) -> Value {
 }
 
 pub fn startup_messages(_video_fps: u32) -> Vec<Value> {
-    let (width, height) = crate::streaming::video::resolution_lever::requested_size();
+    let (width, height) = (STREAM_WIDTH, STREAM_HEIGHT);
 
     vec![
         generate_message(

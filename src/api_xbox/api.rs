@@ -10,23 +10,6 @@ use std::time::Duration;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// 0.5.13: `displayInfo` follows the resolution experiment (DEVICE_INFO bit).
-fn device_info_json() -> String {
-    use crate::streaming::video::resolution_lever as lever;
-    if lever::on(lever::DEVICE_INFO) {
-        DEVICE_INFO_JSON.replace(
-            r#""widthInPixels":1280,"heightInPixels":720"#,
-            &format!(
-                r#""widthInPixels":{},"heightInPixels":{}"#,
-                lever::REQUEST_WIDTH,
-                lever::REQUEST_HEIGHT
-            ),
-        )
-    } else {
-        DEVICE_INFO_JSON.to_owned()
-    }
-}
-
 const DEVICE_INFO_JSON: &str = r#"{"appInfo":{"env":{"clientAppId":"www.xbox.com","clientAppType":"browser","clientAppVersion":"26.1.97","clientSdkVersion":"10.3.7","httpEnvironment":"prod","sdkInstallId":""}},"dev":{"hw":{"make":"Microsoft","model":"unknown","sdktype":"web"},"os":{"name":"android","ver":"22631.2715","platform":"desktop"},"displayInfo":{"dimensions":{"widthInPixels":1280,"heightInPixels":720},"pixelDensity":{"dpiX":1,"dpiY":1}},"browser":{"browserName":"chrome","browserVersion":"140.0.3485.54"}}}"#;
 
 #[derive(Debug, Clone)]
@@ -237,7 +220,7 @@ impl ApiClient {
             .header("Accept", "application/json")
             .header("Content-Type", "application/json")
             .header("X-Gssv-Client", "XboxComBrowser")
-            .header("X-MS-Device-Info", device_info_json());
+            .header("X-MS-Device-Info", DEVICE_INFO_JSON);
 
         if !credentials.token.is_empty() {
             request = request.bearer_auth(&credentials.token);

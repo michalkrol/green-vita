@@ -130,10 +130,6 @@ impl App {
         // rtp::receive + media::send_twcc.
         // Hidden config (no settings row): manual 60 ms TWCC, default off.
         crate::api::streaming::rtc::rtp::set_manual_twcc(self.settings.manual_twcc_60ms);
-        // 0.5.13 resolution experiment (hidden, bitmask; see resolution_lever).
-        crate::streaming::video::resolution_lever::BITS
-            .store(self.settings.resolution_lever, std::sync::atomic::Ordering::Relaxed);
-        eprintln!("resolution lever bits: {}", self.settings.resolution_lever);
         // 0.5.14 hidden experiments (cipher A/B, periodic reset mode/interval).
         crate::api::streaming::rtc::peer::SRTP_GCM
             .store(self.settings.srtp_gcm, std::sync::atomic::Ordering::Relaxed);
