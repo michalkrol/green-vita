@@ -109,6 +109,11 @@ pub(crate) struct VideoRtp {
     stream_too_large: bool,
     waiting_for_keyframe: bool,
     pli_idr_pending_at: Option<std::time::Instant>,
+    /// Bounded staleness (2026-12-13): set when an AU is lost unrepaired and
+    /// the reference chain is tainted; cleared by the next complete IDR.
+    stale_since: Option<Instant>,
+    /// Last keyframe ask of the current staleness episode (re-ask pacing).
+    stale_last_ask: Option<Instant>,
     stream_clock_anchor: Option<(Instant, u32)>,
     /// Drift instrumentation: (arrival, RTP timestamp) of the newest video
     /// packet seen; used by stream_slip() for the accumulation trend.
@@ -275,6 +280,8 @@ impl VideoRtp {
             stream_too_large: false,
             waiting_for_keyframe: false,
             pli_idr_pending_at: None,
+            stale_since: None,
+            stale_last_ask: None,
             stream_clock_anchor: None,
             newest_received_ts: None,
             latest_rtp: None,
@@ -666,6 +673,16 @@ impl VideoRtp {
             METRICS.pli_idr_ms_max.fetch_max(elapsed_ms, Ordering::Relaxed);
             self.pli_idr_pending_at = None;
         }
+        if BOUNDED_STALENESS {
+            if unit.has_idr {
+                // A complete IDR resets the reference chain: episode over.
+                self.stale_since = None;
+                self.stale_last_ask = None;
+            } else if self.stale_since.is_some() {
+                // Still predicting from a tainted reference: re-ask if due.
+                self.taint_reference_chain(keyframe_requested);
+            }
+        }
         stats.encoded_resolution = unit.resolution;
         stats.color = unit.color;
         let sample_too_large = unit
@@ -735,8 +752,35 @@ impl VideoRtp {
             // the following frames conceal until the next natural keyframe.
             eprintln!("Video decoder queue is full; dropping the frame without a keyframe request");
             stats.dropped = stats.dropped.saturating_add(1);
+            // Bounded staleness: the dropped AU breaks the reference chain
+            // like a lost one; "until the next natural keyframe" is up to 30 s.
+            if BOUNDED_STALENESS {
+                self.taint_reference_chain(keyframe_requested);
+            }
         }
         stats
+    }
+
+    /// Bounded staleness (2026-12-13): an AU was lost unrepaired, so every
+    /// following P-frame predicts from a wrong reference until the next IDR.
+    /// Opens an episode with one immediate keyframe request; while it lasts,
+    /// further calls (damage or `finish_au`) re-ask only every
+    /// STALE_REREQUEST_MS. The PLI->IDR probe is reused to time the episode.
+    fn taint_reference_chain(&mut self, keyframe_requested: &mut bool) {
+        let now = Instant::now();
+        if self.stale_since.is_none() {
+            self.stale_since = Some(now);
+            self.stale_last_ask = Some(now);
+            if self.pli_idr_pending_at.is_none() {
+                self.pli_idr_pending_at = Some(now);
+            }
+            *keyframe_requested = true;
+        } else if self.stale_last_ask.is_none_or(|at| {
+            now.duration_since(at) >= std::time::Duration::from_millis(STALE_REREQUEST_MS)
+        }) {
+            self.stale_last_ask = Some(now);
+            *keyframe_requested = true;
+        }
     }
 
     /// 8a shadow (§3): record one new-path outcome for the comparator.
@@ -848,7 +892,12 @@ impl VideoRtp {
                 // loss can stay blocky until the console's next IDR (~2 s). If
                 // no clean AU has been submitted for >= 1 s, request one now
                 // instead of waiting out the damage_score threshold.
-                if self
+                if BOUNDED_STALENESS {
+                    // 2026-12-13: every unrepaired AU taints the chain; ask
+                    // for a keyframe once per episode instead of waiting for
+                    // the damage_score threshold or the 30 s console IDR.
+                    self.taint_reference_chain(keyframe_requested);
+                } else if self
                     .last_clean_at
                     .is_some_and(|last| last.elapsed() >= std::time::Duration::from_millis(SUSTAINED_DAMAGE_MS))
                 {
@@ -892,6 +941,12 @@ impl VideoRtp {
                 // Legacy Invalid arm statements; frame_was_damaged untouched.
                 self.next_sequence = None;
                 *keyframe_requested = true;
+                if BOUNDED_STALENESS {
+                    // Discarded AU = lost AU for the reference chain; open
+                    // (or continue) a staleness episode so it is timed and
+                    // re-asked until an IDR arrives.
+                    self.taint_reference_chain(keyframe_requested);
+                }
                 self.record_damage(worker);
                 stats.dropped = stats.dropped.saturating_add(1);
             }
@@ -1121,6 +1176,28 @@ pub(crate) fn color_matrix_label(code: u8) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bounded_staleness_asks_once_per_episode_then_re_asks() {
+        let mut rtp = VideoRtp::new();
+        // First unrepaired loss opens the episode with one request and starts
+        // the episode timer (PLI->IDR probe).
+        let mut asked = false;
+        rtp.taint_reference_chain(&mut asked);
+        assert!(asked);
+        assert!(rtp.stale_since.is_some());
+        assert!(rtp.pli_idr_pending_at.is_some());
+        // Further damage inside the re-ask interval does not ask again.
+        let mut asked_again = false;
+        rtp.taint_reference_chain(&mut asked_again);
+        assert!(!asked_again);
+        // Once the interval has passed without an IDR, it asks again.
+        rtp.stale_last_ask = Instant::now()
+            .checked_sub(std::time::Duration::from_millis(STALE_REREQUEST_MS + 1));
+        let mut re_asked = false;
+        rtp.taint_reference_chain(&mut re_asked);
+        assert!(re_asked);
+    }
 
     #[test]
     fn test_twcc_transport_wide_seq_parse() {
@@ -1585,6 +1662,20 @@ pub(crate) static DAMAGE_POLICY: AtomicU8 = AtomicU8::new(0);
 /// 2026-11-26: if no clean AU has been submitted for this long while damage
 /// is still occurring, request a keyframe (prolonged-artefact reaction).
 const SUSTAINED_DAMAGE_MS: u64 = 1000;
+
+/// Bounded staleness (2026-12-13, PIPELINE-REDESIGN-2026-12-13.md §2.1).
+/// The console sends an IDR on its own only every 30 s (measured), so an AU
+/// lost unrepaired left LowLatency artefacts on screen for a median 14 s (max
+/// 29 s): isolated damage never reached the `damage_score` threshold and the
+/// SUSTAINED_DAMAGE_MS rule needs a full second without any clean AU. With
+/// this on, every unrepaired loss (damaged, discarded or queue-rejected AU)
+/// opens a staleness episode: one keyframe request at once, re-asked every
+/// STALE_REREQUEST_MS until a complete IDR closes it. The session's 300 ms
+/// cooldown and storm throttle still apply. `pli_idr_ms_*` measures episodes.
+const BOUNDED_STALENESS: bool = true;
+/// Re-ask interval while an episode lasts. Measured PLI -> IDR: median 835 ms
+/// on a bad link, usually well under 1 s on a normal one.
+const STALE_REREQUEST_MS: u64 = 1000;
 static NEG_VT_EXT_ID: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
 /// 2a: store the answer-negotiated TWCC extension id (this was an empty stub
