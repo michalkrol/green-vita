@@ -1,5 +1,5 @@
 use crate::api::streaming::rtc::rtp;
-use crate::streaming::video::{self, DecodedFrame, DecoderConfig, DirectVideoOutput, VideoDecodeWorker, STREAM_HEIGHT, STREAM_WIDTH};
+use crate::streaming::video::{DecodedFrame, DecoderConfig, DirectVideoOutput, VideoDecodeWorker, STREAM_HEIGHT, STREAM_WIDTH};
 use anyhow::Result;
 use bytes::Bytes;
 use rtc::media_stream::MediaStreamTrackId;
@@ -8,7 +8,7 @@ use rtc::rtp::Packet;
 use rtc::rtp_transceiver::RTCRtpReceiverId;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, RwLock};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use crate::streaming::video::metrics::{drain_metrics, METRICS};
 
@@ -197,34 +197,12 @@ pub(crate) struct VideoReceiver {
     last_twcc_at: Option<Instant>,
     last_rr_at: Option<Instant>,
     stats: VideoStats,
-    direct_output: Arc<DirectVideoOutput>,
 }
 
 impl VideoReceiver {
-    pub(crate) fn new(
-        config: DecoderConfig,
-        direct_output: Arc<DirectVideoOutput>,
-        video_fps: u32,
-        video_bitrate_kbps: u32,
-    ) -> Result<Self> {
-        let decoder = VideoDecodeWorker::spawn(config, Arc::clone(&direct_output))?;
-        Ok(Self::init(
-            decoder,
-            config,
-            direct_output,
-            video_fps,
-            video_bitrate_kbps,
-        ))
-    }
-
-    fn init(
-        decoder: VideoDecodeWorker,
-        _config: DecoderConfig,
-        direct_output: Arc<DirectVideoOutput>,
-        _video_fps: u32,
-        video_bitrate_kbps: u32,
-    ) -> Self {
-        Self {
+    pub(crate) fn new(config: DecoderConfig, direct_output: Arc<DirectVideoOutput>) -> Result<Self> {
+        let decoder = VideoDecodeWorker::spawn(config, direct_output)?;
+        Ok(Self {
             track_id: None,
             receiver_id: None,
             ssrc: None,
@@ -239,8 +217,7 @@ impl VideoReceiver {
             last_twcc_at: None,
             last_rr_at: None,
             stats: VideoStats::default(),
-            direct_output,
-        }
+        })
     }
 
     pub(crate) fn open(
@@ -538,10 +515,6 @@ impl VideoReceiver {
         }
     }
 
-    pub(crate) fn total_drops(&self) -> u64 {
-        self.stats.dropped
-    }
-
     pub(crate) fn status(&mut self, now: Instant) -> Option<String> {
         if now.duration_since(self.last_stats_report) < STREAM_STATS_INTERVAL {
             return None;
@@ -650,9 +623,6 @@ impl VideoReceiver {
         // the CSV. AU-level one-way delay (no clock sync needed) is computed
         // in rtp.rs and lands in capture_to_arrival_us.
         {
-            use crate::streaming::video::metrics::METRICS;
-            use std::sync::atomic::Ordering;
-
             // No SR anchor timestamps are available in this fork: SRTCP encrypts
             // the sender-report body, so NTP/RTP-timestamp anchors inside an SR
             // cannot be read without the crate-internal SRTCP key. Only local elapsed

@@ -123,13 +123,6 @@ pub fn video_preference(width: u32, height: u32, fps: u32) -> Value {
     })
 }
 
-pub fn video_keyframe_requested(ifr_requested: bool) -> Value {
-    json!({
-        "message": "videoKeyframeRequested",
-        "ifrRequested": ifr_requested,
-    })
-}
-
 pub fn message_handshake() -> Value {
     json!({
         "type": "Handshake",

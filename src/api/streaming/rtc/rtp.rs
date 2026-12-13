@@ -1,4 +1,4 @@
-use crate::streaming::video::{self, STREAM_HEIGHT, STREAM_WIDTH, VideoDecodeWorker, metrics::METRICS};
+use crate::streaming::video::{STREAM_HEIGHT, STREAM_WIDTH, VideoDecodeWorker, metrics::METRICS};
 use crate::api::streaming::rtc::media::LOCAL_RTCP_SENDER_SSRC;
 use crate::api::streaming::rtc::reception_stats::ReceptionStats;
 use crate::api::streaming::rtc::twcc::recorder::Recorder;
@@ -23,7 +23,7 @@ use rtc::rtp::codec::opus::OpusPacket;
 #[cfg(test)]
 use rtc::rtp::packetizer::Depacketizer;
 use rtc_media::io::sample_builder::SampleBuilder;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, Ordering};
 use std::time::Instant;
 #[cfg(test)]
 use std::time::Duration;
@@ -128,7 +128,6 @@ pub(crate) struct VideoRtp {
     /// network, network2) plus the sample count.
     vt_max: [u64; 6],
     vt_exit_count: u64,
-    slip_slope_base: Option<(Instant, i64)>,
     total_bytes: u64,
     /// Queue-delay estimator Q from §4.3 (signed µs, never clamped).
     pub(crate) q_estimator: QueueDelayEstimator,
@@ -275,7 +274,6 @@ impl VideoRtp {
             stream_clock_anchor: None,
             newest_received_ts: None,
             latest_rtp: None,
-            slip_slope_base: None,
             vt_max: [0; 6],
             vt_exit_count: 0,
             total_bytes: 0,
@@ -1323,31 +1321,6 @@ impl XorShift64 {
     }
 }
 
-// Helper: create a Packet with the given fields.
-#[cfg(test)]
-fn make_pkt(seq: u16, ts: u32, marker: bool, payload: &[u8]) -> rtc::rtp::Packet {
-    rtc::rtp::Packet {
-        header: rtc::rtp::Header {
-            sequence_number: seq,
-            timestamp: ts,
-            marker,
-            ..Default::default()
-        },
-        payload: bytes::Bytes::copy_from_slice(payload),
-    }
-}
-
-// Helper: build a STAP-A packet containing SPS and PPS NALs.
-#[cfg(test)]
-fn make_stap_a(sps: &[u8], pps: &[u8]) -> Vec<u8> {
-    let mut payload = vec![0x78]; // nri=3, type=24 (STAP-A)
-    payload.extend_from_slice(&(sps.len() as u16).to_be_bytes());
-    payload.extend_from_slice(sps);
-    payload.extend_from_slice(&(pps.len() as u16).to_be_bytes());
-    payload.extend_from_slice(pps);
-    payload
-}
-
 // Helper: build FU-A fragments for a NAL body, starting at the given seq.
 // Inlined to avoid needing pub(crate) visibility on diff_fixtures helpers.
 #[cfg(test)]
@@ -1603,9 +1576,7 @@ fn randomized_differential_matches() {
                         }
                         let window = 16usize;
                         let data_start = first_diff_idx.saturating_sub(window);
-                        let data_end = std::cmp::min(data.len(), first_diff_idx + window);
                         let ld_start = ld_data.len().saturating_sub(window);
-                        let ld_end = std::cmp::min(ld_data.len(), first_diff_idx + window);
 
                         eprintln!("\n=== RANDOMIZED DIFFERENTIAL MISMATCH ===");
                         eprintln!("SEED: 0x{:016X}", 0x5DEECE66D_1234u64);

@@ -79,7 +79,6 @@ impl XboxRtcProtocol {
         frame: GamepadFrame,
     ) -> bool {
         let now = Instant::now();
-        crate::api_xbox::streaming::control::input::note_gamepad_activity(&frame);
         if !self.input_channel_ready {
             if !self.warned_input_not_ready {
                 self.warned_input_not_ready = true;

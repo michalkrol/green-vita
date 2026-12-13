@@ -129,21 +129,6 @@ impl DirectVideoOutput {
         }
     }
 
-    /// Releases a decoded frame intentionally omitted by the presentation-rate limiter.
-    /// The currently displayed texture remains unchanged, so the decoder cannot overwrite it.
-    pub(crate) fn discard_pending(&self, index: usize, generation: u64) {
-        let mut discarded = false;
-        if let Ok(mut state) = self.state.lock()
-            && state.pending == Some((index, generation))
-        {
-            state.pending = None;
-            discarded = true;
-        }
-        if discarded {
-            self.frame_displayed.notify_one();
-        }
-    }
-
     pub(super) fn lock_decode_target(&self) -> Option<DirectVideoTargetGuard<'_>> {
         let mut state = self.state.lock().ok()?;
         let targets = state.targets?;
@@ -177,24 +162,6 @@ impl DirectVideoOutput {
             })?
         };
 
-        Some(DirectVideoTargetGuard {
-            state: Some(state),
-            target: targets[index],
-            index,
-        })
-    }
-
-    /// Perf-plan stage 3: non-blocking variant of `lock_decode_target` —
-    /// fast path only. Returns None when every texture is displayed, pending
-    /// or still DMA-read by the GPU, without waiting.
-    pub(super) fn try_lock_decode_target(&self) -> Option<DirectVideoTargetGuard<'_>> {
-        let state = self.state.lock().ok()?;
-        let targets = state.targets?;
-        let index = (0..LEGACY_DISPLAY_TEXTURES).find(|&i| {
-            state.displayed != Some(i)
-                && state.last_displayed != Some(i)
-                && state.pending.as_ref().map(|(idx, _)| *idx) != Some(i)
-        })?;
         Some(DirectVideoTargetGuard {
             state: Some(state),
             target: targets[index],

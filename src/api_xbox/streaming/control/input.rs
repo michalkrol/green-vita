@@ -1,9 +1,7 @@
 //! Wire format for xCloud's "input" data channel: gamepad + pointer report packets.
 
 use crate::streaming::input::{GamepadFrame, PointerEvent};
-use std::time::Duration;
-use std::collections::VecDeque;
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,52 +28,7 @@ pub struct MetadataFrame {
     pub frame_rendered_ms: u32,
 }
 
-
-/// Timestamp of the most recent gamepad frame carrying real user input (any
-/// button, stick or trigger engaged). The auto-reconnect defers session recycles
-/// until controls have been quiet, so cuts land between actions.
-static LAST_ACTIVE_INPUT: Mutex<Option<Instant>> = Mutex::new(None);
-
-pub(crate) fn note_gamepad_activity(frame: &GamepadFrame) {
-    let active = frame.nexus > 0.0
-        || frame.menu > 0.0
-        || frame.view > 0.0
-        || frame.a > 0.0
-        || frame.b > 0.0
-        || frame.x > 0.0
-        || frame.y > 0.0
-        || frame.dpad_up > 0.0
-        || frame.dpad_down > 0.0
-        || frame.dpad_left > 0.0
-        || frame.dpad_right > 0.0
-        || frame.left_shoulder > 0.0
-        || frame.right_shoulder > 0.0
-        || frame.left_thumb > 0.0
-        || frame.right_thumb > 0.0
-        || frame.left_thumb_x_axis.abs() > f32::EPSILON
-        || frame.left_thumb_y_axis.abs() > f32::EPSILON
-        || frame.right_thumb_x_axis.abs() > f32::EPSILON
-        || frame.right_thumb_y_axis.abs() > f32::EPSILON
-        || frame.left_trigger > 0.0
-        || frame.right_trigger > 0.0;
-    if !active {
-        return;
-    }
-    if let Ok(mut slot) = LAST_ACTIVE_INPUT.lock() {
-        *slot = Some(Instant::now());
-    }
-}
-
-pub(crate) fn input_quiet_for(min_quiet: Duration) -> bool {
-    match LAST_ACTIVE_INPUT.lock() {
-        Ok(slot) => slot.is_none_or(|at| at.elapsed() >= min_quiet),
-        Err(_) => true,
-    }
-}
-
 static SESSION_START: OnceLock<Instant> = OnceLock::new();
-
-pub(crate) const SEND_METADATA: bool = true;
 
 /// Monotonic session-uptime milliseconds — the wire-format equivalent of the
 /// reference client's performance.now(). Our old header wrote per-packet elapsed
