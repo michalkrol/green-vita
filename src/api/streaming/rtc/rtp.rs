@@ -109,6 +109,8 @@ pub(crate) struct VideoRtp {
     stream_too_large: bool,
     waiting_for_keyframe: bool,
     pli_idr_pending_at: Option<std::time::Instant>,
+    /// 0.5.24: when the last IDR was submitted (overflow-freeze gate + log).
+    last_idr_at: Option<Instant>,
     /// Bounded staleness (2026-12-13): set when an AU is lost unrepaired and
     /// the reference chain is tainted; cleared by the next complete IDR.
     stale_since: Option<Instant>,
@@ -283,6 +285,7 @@ impl VideoRtp {
             waiting_for_keyframe: false,
             pli_idr_pending_at: None,
             stale_since: None,
+            last_idr_at: None,
             stale_last_ask: None,
             stream_clock_anchor: None,
             newest_received_ts: None,
@@ -675,11 +678,23 @@ impl VideoRtp {
         self.last_frame_timestamp = Some(au.timestamp);
 
         let unit = inspect_h264_access_unit(&data);
+        let mut pli_wait_ms = None;
         if self.pli_idr_pending_at.is_some() && unit.has_idr {
             let elapsed_ms = self.pli_idr_pending_at.unwrap().elapsed().as_millis() as u64;
             METRICS.pli_idr_ms_last.store(elapsed_ms, Ordering::Relaxed);
             METRICS.pli_idr_ms_max.fetch_max(elapsed_ms, Ordering::Relaxed);
             self.pli_idr_pending_at = None;
+            pli_wait_ms = Some(elapsed_ms);
+        }
+        if unit.has_idr {
+            // 0.5.24: the console's IDR spacing decides how long a freeze
+            // waiting for one lasts; log it per IDR.
+            let now = Instant::now();
+            let since_prev = self.last_idr_at.map(|at| now.duration_since(at).as_millis());
+            self.last_idr_at = Some(now);
+            crate::streaming::video::drain::note(|| {
+                format!("idr: since_prev_ms={since_prev:?} pli_wait_ms={pli_wait_ms:?}")
+            });
         }
         if BOUNDED_STALENESS {
             if unit.has_idr {
@@ -770,7 +785,24 @@ impl VideoRtp {
             // 0.5.23: the chain is broken either way; freeze on the last good
             // picture until the IDR (typically 30-200 ms) instead of
             // decoding blocky frames, and flush the stale backlog now.
-            if crate::streaming::video::worker::burst_policy_on() {
+            // 0.5.24: only when the console will answer fast. Right after an
+            // IDR it answers a request with its next IDR ~0.8-0.9 s later
+            // (0.5.23 session: two ~0.9 s freezes after drains) -- then
+            // conceal through the overflow as before instead.
+            let idr_ago_ms = self
+                .last_idr_at
+                .map_or(u128::MAX, |at| at.elapsed().as_millis());
+            let freeze = idr_ago_ms >= OVERFLOW_FREEZE_MIN_IDR_GAP_MS;
+            if crate::streaming::video::worker::burst_policy_on() && !self.waiting_for_keyframe {
+                crate::streaming::video::drain::note(|| {
+                    format!(
+                        "overflow: {} (last idr {}ms ago)",
+                        if freeze { "freeze until idr" } else { "conceal" },
+                        if idr_ago_ms == u128::MAX { -1 } else { idr_ago_ms as i64 }
+                    )
+                });
+            }
+            if crate::streaming::video::worker::burst_policy_on() && freeze {
                 if !self.waiting_for_keyframe {
                     worker.begin_resync();
                     self.waiting_for_keyframe = true;
@@ -1201,6 +1233,10 @@ impl VideoRtp {
         ranges
     }
 }
+
+/// 0.5.24: a decode-queue overflow freezes until the next IDR only when the
+/// last IDR is at least this old; sooner, the console answers ~0.9 s late.
+const OVERFLOW_FREEZE_MIN_IDR_GAP_MS: u128 = 1_000;
 
 pub(crate) fn color_matrix_label(code: u8) -> String {
     match code {
