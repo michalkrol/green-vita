@@ -154,22 +154,7 @@ pub(crate) struct VideoRtp {
     /// 8a shadow (§3): the new AccessUnitAssembler fed every packet in
     /// parallel with the legacy path. Never authoritative.
     shadow: AccessUnitAssembler,
-    /// 8a shadow: pairs legacy and new outcomes by RTP timestamp and counts
-    /// matches/mismatches. Never touches legacy state.
-    shadow_cmp: ShadowComparator,
-    /// Arrival-order packet digests for the mismatch-evidence capture
-    /// (observe-only; fixed-capacity, no hot-path allocation).
-    arrival: mismatch_log::ArrivalRing,
 }
-
-/// 8b (STAGE8-REDO-SPEC §6.2/§6.3): decode-authority selector — consumed at
-/// ONE dispatch call site (`handle_shadow_outcome`).
-/// `false` = 8a state: legacy `PendingVideoFrame`/`H264Packet` owns decode
-/// submission; the new assembler feeds the comparator only (behaviour-neutral).
-/// `true` = 8b state: new-assembler outcomes drive `finish_au` and the
-/// mirrored statement arms; the legacy collector is out of production
-/// (§6.3: kept `#[cfg(test)]` only as the differential-fuzz oracle).
-const NEW_AUTHORITY: bool = true;
 
 /// 8b (§6.3): the legacy collector. DELETED from production — `VideoRtp` no
 /// longer holds one; it survives `#[cfg(test)]` solely as the oracle the
@@ -304,8 +289,6 @@ impl VideoRtp {
             pending_nacks: Vec::new(),
             nack_clock: Default::default(),
             shadow: AccessUnitAssembler::new(),
-            shadow_cmp: ShadowComparator::new(),
-            arrival: mismatch_log::ArrivalRing::new(),
         }
     }
 
@@ -414,15 +397,6 @@ impl VideoRtp {
             &packet.payload,
         );
 
-        // Mismatch-evidence arrival ring (observe-only): per-packet
-        // (seq, len, payload hash) in arrival order for the frame in
-        // flight; fixed-capacity arrays, zero heap traffic.
-        self.arrival.push(
-            packet_timestamp,
-            packet.header.sequence_number,
-            &packet.payload,
-        );
-
         // 8a shadow (STAGE8-REDO-SPEC §3): feed every non-empty video packet
         // to the new assembler alongside the legacy path. §6.2 (8b): every
         // outcome now flows through handle_shadow_outcome — comparator-only
@@ -440,25 +414,25 @@ impl VideoRtp {
             shadow_now,
         );
         while let Some(outcome) = self.shadow.poll_outcome() {
-            self.handle_shadow_outcome(
+            self.handle_outcome(
                 outcome, false, worker, keyframe_requested, &mut stats,
                 &mut frame_was_damaged,
             );
         }
         if let Some(outcome) = direct {
-            self.handle_shadow_outcome(
+            self.handle_outcome(
                 outcome, false, worker, keyframe_requested, &mut stats,
                 &mut frame_was_damaged,
             );
         }
         if let Some(outcome) = self.shadow.flush_due(shadow_now) {
-            self.handle_shadow_outcome(
+            self.handle_outcome(
                 outcome, true, worker, keyframe_requested, &mut stats,
                 &mut frame_was_damaged,
             );
         }
         while let Some(outcome) = self.shadow.poll_outcome() {
-            self.handle_shadow_outcome(
+            self.handle_outcome(
                 outcome, false, worker, keyframe_requested, &mut stats,
                 &mut frame_was_damaged,
             );
@@ -841,47 +815,7 @@ impl VideoRtp {
         }
     }
 
-    /// 8a shadow (§3): record one new-path outcome for the comparator.
-    /// Never touches legacy state.
-    fn observe_shadow(&mut self, outcome: AssemblyOutcome, via_hold: bool) {
-        if via_hold && matches!(outcome, AssemblyOutcome::Complete(_)) {
-            METRICS.sh_hold_saved.fetch_add(1, Ordering::Relaxed);
-        }
-        // Mismatch-evidence digests are only needed for Complete outcomes:
-        // copy the arrival-ring list here so the comparator owns it until
-        // pairing. Observe-only — no pending/submit/timing contact.
-        let digests = if let AssemblyOutcome::Complete(desc) = &outcome {
-            self.arrival.digests_for(desc.rtp_ts)
-        } else {
-            Box::new([])
-        };
-        self.shadow_cmp.observe_new(outcome, digests, &self.arrival);
-    }
-
-    /// §6.2 (8b): THE single dispatch point for new-assembler outcomes.
-    /// `NEW_AUTHORITY == false` delegates to the 8a comparator sink (device
-    /// behaviour identical to the shadow build); `true` runs the authority
-    /// body. Switching = flipping the const — no call-site restructure.
-    fn handle_shadow_outcome(
-        &mut self,
-        outcome: AssemblyOutcome,
-        via_hold: bool,
-        worker: &VideoDecodeWorker,
-        keyframe_requested: &mut bool,
-        stats: &mut VideoSampleStats,
-        frame_was_damaged: &mut bool,
-    ) {
-        if NEW_AUTHORITY {
-            self.dispatch_new_authority(
-                outcome, via_hold, worker, keyframe_requested, stats,
-                frame_was_damaged,
-            );
-        } else {
-            self.observe_shadow(outcome, via_hold);
-        }
-    }
-
-    /// §6.2 (8b): the NEW authority's per-outcome body.
+    /// One assembler outcome -> decode submission or damage handling.
     /// - `Complete` → `finish_au` (§6.1 checklist order unchanged). The AU's
     ///   first-packet Instant is reconstructed from the descriptor's
     ///   `first_arrival_us` on the same SHADOW_CLOCK timeline `arrival_us`
@@ -897,7 +831,7 @@ impl VideoRtp {
     /// The legacy `depacketizer` reset has no counterpart by design: the
     /// collector and its H264Packet state are deleted in §6.3, so no
     /// cross-frame depacketize state exists to reset.
-    fn dispatch_new_authority(
+    fn handle_outcome(
         &mut self,
         outcome: AssemblyOutcome,
         via_hold: bool,
@@ -1058,13 +992,13 @@ impl VideoRtp {
         let now = SHADOW_CLOCK.elapsed().as_micros() as u64;
         let mut frame_was_damaged = false;
         if let Some(outcome) = self.shadow.flush_due(now) {
-            self.handle_shadow_outcome(
+            self.handle_outcome(
                 outcome, true, worker, keyframe_requested, stats,
                 &mut frame_was_damaged,
             );
         }
         while let Some(outcome) = self.shadow.poll_outcome() {
-            self.handle_shadow_outcome(
+            self.handle_outcome(
                 outcome, false, worker, keyframe_requested, stats,
                 &mut frame_was_damaged,
             );
@@ -1164,25 +1098,25 @@ impl VideoRtp {
             shadow_now,
         );
         while let Some(outcome) = self.shadow.poll_outcome() {
-            self.handle_shadow_outcome(
+            self.handle_outcome(
                 outcome, false, worker, keyframe_requested, &mut stats,
                 &mut frame_was_damaged,
             );
         }
         if let Some(outcome) = direct {
-            self.handle_shadow_outcome(
+            self.handle_outcome(
                 outcome, false, worker, keyframe_requested, &mut stats,
                 &mut frame_was_damaged,
             );
         }
         if let Some(outcome) = self.shadow.flush_due(shadow_now) {
-            self.handle_shadow_outcome(
+            self.handle_outcome(
                 outcome, true, worker, keyframe_requested, &mut stats,
                 &mut frame_was_damaged,
             );
         }
         while let Some(outcome) = self.shadow.poll_outcome() {
-            self.handle_shadow_outcome(
+            self.handle_outcome(
                 outcome, false, worker, keyframe_requested, &mut stats,
                 &mut frame_was_damaged,
             );
@@ -1914,6 +1848,9 @@ pub(crate) fn take_twcc_arrival(seq: u16) -> i64 {
     shadow
 }
 
+// Test-only differential harness types (legacy oracle vs assembler; used by
+// shadow_tests and diff_replay). The on-device comparator is gone.
+#[cfg(test)]
 /// FNV-1a — deterministic byte hash for legacy↔new AU parity comparison.
 fn hash_bytes(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
@@ -1924,6 +1861,7 @@ fn hash_bytes(bytes: &[u8]) -> u64 {
     hash
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 // 8b (§6.3): `Abandoned`/`Invalid` are legacy classes — their only production
 // constructors were the deleted legacy arms; comparator tests still build them.
@@ -1941,6 +1879,7 @@ enum ShadowClass {
     Invalid,
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone)]
 struct ShadowRecord {
     ts: u32,
@@ -1949,22 +1888,15 @@ struct ShadowRecord {
     last_seq: u16,
     packet_count: u16,
     bytes_hash: Option<u64>,
-    /// Mismatch-evidence (observe-only): arrival-order (seq, len, hash)
-    /// digests of the packets this path kept for the AU. Populated on
-    /// Complete records; empty for reject-class records.
-    digests: Box<[mismatch_log::PacketDigest]>,
     /// Mismatch-evidence: the assembled output bytes (refcount clone on the
     /// legacy side, zero-copy adoption on the new side). Empty for rejects.
     data: bytes::Bytes,
 }
 
+#[cfg(test)]
 impl ShadowRecord {
-    /// Build a shadow-side record from a new-path outcome. `digests` is the
-    /// arrival-ring evidence copy for Complete outcomes (empty otherwise).
-    fn from_new(
-        outcome: AssemblyOutcome,
-        digests: Box<[mismatch_log::PacketDigest]>,
-    ) -> Self {
+    /// Build a record from a new-path outcome.
+    fn from_new(outcome: AssemblyOutcome) -> Self {
         match outcome {
             AssemblyOutcome::Complete(desc) => {
                 let data = bytes::Bytes::from(desc.data);
@@ -1975,7 +1907,6 @@ impl ShadowRecord {
                     last_seq: desc.last_seq,
                     packet_count: desc.packet_count,
                     bytes_hash: Some(hash_bytes(&data)),
-                    digests,
                     data,
                 }
             }
@@ -1986,7 +1917,6 @@ impl ShadowRecord {
                 last_seq: desc.last_seq,
                 packet_count: desc.packet_count,
                 bytes_hash: None,
-                digests: Box::new([]),
                 data: bytes::Bytes::new(),
             },
             AssemblyOutcome::Discarded { reason: _, rtp_ts } => ShadowRecord {
@@ -1996,13 +1926,13 @@ impl ShadowRecord {
                 last_seq: 0,
                 packet_count: 0, // Discarded carries no packet bounds
                 bytes_hash: None,
-                digests: Box::new([]),
                 data: bytes::Bytes::new(),
             },
         }
     }
 }
 
+#[cfg(test)]
 /// Verdict for one paired (legacy, new) outcome tuple.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PairVerdict {
@@ -2017,6 +1947,7 @@ enum PairVerdict {
     BucketCompleteOldAbandon,
 }
 
+#[cfg(test)]
 /// Pure classification of a paired outcome tuple (unit-tested).
 fn classify_pair(legacy: &ShadowRecord, new_rec: &ShadowRecord) -> PairVerdict {
     use ShadowClass::*;
@@ -2035,148 +1966,6 @@ fn classify_pair(legacy: &ShadowRecord, new_rec: &ShadowRecord) -> PairVerdict {
     }
 }
 
-#[derive(Debug)]
-struct ShadowComparator {
-    legacy: Vec<ShadowRecord>,
-    new: Vec<ShadowRecord>,
-}
-
-impl ShadowComparator {
-    fn new() -> Self {
-        Self {
-            legacy: Vec::new(),
-            new: Vec::new(),
-        }
-    }
-
-    /// 8b (§6.3): legacy-record ingestion — no production caller remains
-    /// once the collector is deleted (the comparator's legacy side is inert
-    /// by design post-switch; sh_* counters freeze instead of climbing
-    /// sh_new_unmatched). Kept for the method's pairing logic and tests.
-    #[allow(dead_code)]
-    fn observe_legacy(
-        &mut self,
-        record: ShadowRecord,
-        ring: &mismatch_log::ArrivalRing,
-    ) {
-        self.legacy.push(record);
-        if self.legacy.len() > 64 {
-            self.legacy.remove(0);
-            METRICS
-                .sh_legacy_unmatched
-                .fetch_add(1, Ordering::Relaxed);
-        }
-        self.try_match(ring);
-    }
-
-    fn observe_new(
-        &mut self,
-        outcome: AssemblyOutcome,
-        digests: Box<[mismatch_log::PacketDigest]>,
-        ring: &mismatch_log::ArrivalRing,
-    ) {
-        let record = ShadowRecord::from_new(outcome, digests);
-        self.new.push(record);
-        if self.new.len() > 64 {
-            self.new.remove(0);
-            METRICS.sh_new_unmatched.fetch_add(1, Ordering::Relaxed);
-        }
-        self.try_match(ring);
-    }
-
-    /// Pair pending records by RTP timestamp and apply counters.
-    fn try_match(&mut self, ring: &mismatch_log::ArrivalRing) {
-        let mut i = 0;
-        while i < self.legacy.len() {
-            let ts = self.legacy[i].ts;
-            if let Some(j) = self.new.iter().position(|record| record.ts == ts) {
-                let new_rec = self.new.remove(j);
-                let legacy_rec = self.legacy.remove(i);
-                self.compare(&legacy_rec, &new_rec, ring);
-            } else {
-                i += 1;
-            }
-        }
-    }
-
-    fn compare(
-        &mut self,
-        legacy: &ShadowRecord,
-        new_rec: &ShadowRecord,
-        ring: &mismatch_log::ArrivalRing,
-    ) {
-        // Boundary comparison (§11.3a): gated only when at least one side is
-        // Complete; both-reject pairs are exempt (their packet sets depend on
-        // when each path stopped collecting — neither is submitted) and are
-        // counted separately so they stay visible.
-        if legacy.packet_count > 0 && new_rec.packet_count > 0 {
-            let same_bounds = (legacy.first_seq, legacy.last_seq, legacy.packet_count)
-                == (
-                    new_rec.first_seq,
-                    new_rec.last_seq,
-                    new_rec.packet_count,
-                );
-            if !same_bounds {
-                let both_reject = matches!(
-                    legacy.class,
-                    ShadowClass::Abandoned | ShadowClass::Invalid
-                ) && matches!(
-                    new_rec.class,
-                    ShadowClass::Damaged | ShadowClass::Discarded
-                );
-                if both_reject {
-                    METRICS
-                        .sh_reject_bound_artifact
-                        .fetch_add(1, Ordering::Relaxed);
-                } else {
-                    METRICS
-                        .sh_bound_mismatch
-                        .fetch_add(1, Ordering::Relaxed);
-                }
-            }
-        }
-        match classify_pair(legacy, new_rec) {
-            PairVerdict::Match => {
-                METRICS.sh_match.fetch_add(1, Ordering::Relaxed);
-            }
-            PairVerdict::BytesMismatch => {
-                METRICS.sh_bytes_mismatch.fetch_add(1, Ordering::Relaxed);
-                // Evidence snapshot (≤16/session, RAM, flushed at session
-                // end): the only allocation point that fires on a mismatch.
-                mismatch_log::capture(
-                    legacy.ts,
-                    legacy.first_seq,
-                    legacy.last_seq,
-                    legacy.packet_count,
-                    &legacy.digests,
-                    &new_rec.digests,
-                    &legacy.data,
-                    &new_rec.data,
-                    legacy.bytes_hash,
-                    new_rec.bytes_hash,
-                    ring
-                        .payload_blob_for(legacy.ts)
-                        .as_ref()
-                        .map(|(lens, bytes)| (lens.as_slice(), bytes.as_slice())),
-                );
-            }
-            PairVerdict::ClassMismatch => {
-                METRICS.sh_class_mismatch.fetch_add(1, Ordering::Relaxed);
-            }
-            PairVerdict::BucketDamagedOldComplete => {
-                METRICS
-                    .sh_new_damaged_old_complete
-                    .fetch_add(1, Ordering::Relaxed);
-            }
-            PairVerdict::BucketCompleteOldAbandon => {
-                METRICS
-                    .sh_new_complete_old_abandon
-                    .fetch_add(1, Ordering::Relaxed);
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod shadow_tests {
     use super::*;
@@ -2190,7 +1979,6 @@ mod shadow_tests {
             last_seq: 12,
             packet_count: 3,
             bytes_hash: hash,
-            digests: Box::new([]),
             data: bytes::Bytes::new(),
         }
     }
@@ -2262,19 +2050,16 @@ mod shadow_tests {
         let outcome = assembler
             .push(10, 90_000, true, &payload, 1_000)
             .expect("marker resolves");
-        let record = ShadowRecord::from_new(outcome, Box::new([]));
+        let record = ShadowRecord::from_new(outcome);
         assert_eq!(record.class, ShadowClass::Complete);
         assert_eq!(record.ts, 90_000);
         assert_eq!((record.first_seq, record.last_seq), (10, 10));
         assert!(record.bytes_hash.is_some());
 
-        let discarded = ShadowRecord::from_new(
-            AssemblyOutcome::Discarded {
+        let discarded = ShadowRecord::from_new(AssemblyOutcome::Discarded {
                 reason: DiscardReason::Malformed,
                 rtp_ts: 180_000,
-            },
-            Box::new([]),
-        );
+            });
         assert_eq!(discarded.class, ShadowClass::Discarded);
         assert_eq!(discarded.ts, 180_000);
     }
@@ -2866,8 +2651,6 @@ mod diff_fixtures {
 
 // Mismatch-evidence capture (8b investigation): RAM-buffered snapshots of
 // sh_bytes_mismatch events, flushed at session end from metrics_log.
-#[path = "mismatch_log.rs"]
-pub(crate) mod mismatch_log;
 
 // Real-capture fixture replay (§5.3) — separate file, child of this module so
 // it can reuse the legacy harness above.
