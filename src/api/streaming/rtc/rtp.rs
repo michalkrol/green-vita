@@ -387,21 +387,10 @@ impl VideoRtp {
             None => packet_timestamp,
         });
 
-        crate::streaming::video::rtp_dump_log::record(
-            SHADOW_CLOCK.elapsed().as_micros() as u64,
-            packet.header.sequence_number,
-            packet_timestamp,
-            packet.header.marker,
-            &packet.payload,
-        );
-
-        // 8a shadow (STAGE8-REDO-SPEC §3): feed every non-empty video packet
-        // to the new assembler alongside the legacy path. §6.2 (8b): every
-        // outcome now flows through handle_shadow_outcome — comparator-only
-        // while NEW_AUTHORITY is false; finish_au + mirrored abandon/invalid
-        // statement arms once flipped true (§6.3). Queue-drain-before-direct
-        // order mirrors legacy: an older AU forced out by this packet's newer
-        // timestamp resolves logically BEFORE the AU this packet completes.
+        // Feed the packet to the access-unit assembler; every outcome goes
+        // through handle_outcome. Queued outcomes drain before the direct
+        // one: an older AU forced out by this packet's newer timestamp
+        // resolves BEFORE the AU this packet completes.
         let shadow_now = SHADOW_CLOCK.elapsed().as_micros() as u64;
         let late_before = self.shadow.late_after_resolve();
         let direct = self.shadow.push(

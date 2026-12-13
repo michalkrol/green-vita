@@ -120,8 +120,6 @@ impl<B: RtcSessionBackend> RtcSession<B> {
                 vitasdk_sys::scePowerGetUsingWireless(),
             );
         }
-        // Initialize the RAM-buffered RTP dump log for this session.
-        crate::streaming::video::rtp_dump_log::init_rtp_dump();
         video.reset_lag_anchor();
 
         Ok(Self {
