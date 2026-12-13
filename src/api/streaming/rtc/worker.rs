@@ -302,10 +302,17 @@ async fn run_session<B: super::session::RtcSessionBackend>(
             let _ = session.close();
             return Ok(());
         }
-        let pulses = gamepad_pulses
+        let mut pulses = gamepad_pulses
             .lock()
             .map(|mut pulses| pulses.drain(..).collect::<Vec<_>>())
             .unwrap_or_default();
+        // 0.5.12 latency probe: an automated Xbox-button press.
+        if super::probe::poll_press(Instant::now()) {
+            pulses.push(GamepadFrame {
+                nexus: 1.0,
+                ..Default::default()
+            });
+        }
         let pulse_started = !pulses.is_empty();
         for frame in pulses {
             active_gamepad_pulse = Some((frame, Instant::now() + GAMEPAD_PULSE_DURATION));

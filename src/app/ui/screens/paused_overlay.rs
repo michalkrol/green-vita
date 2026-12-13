@@ -13,17 +13,20 @@ pub enum Command {
     /// detector opens this overlay focused here.
     ReconnectStream,
     Settings,
+    /// 0.5.12: automated round-trip latency probe (6 Xbox-button presses).
+    LatencyTest,
     /// Tear the stream down and return to the in-app list; the app keeps running.
     ExitGame,
     /// Tear the stream down (same as `ExitGame`), then exit the process to LiveArea.
     QuitApp,
 }
 
-pub const MENU_ITEMS: [Command; 6] = [
+pub const MENU_ITEMS: [Command; 7] = [
     Command::Resume,
     Command::PressGuideButton,
     Command::ReconnectStream,
     Command::Settings,
+    Command::LatencyTest,
     Command::ExitGame,
     Command::QuitApp,
 ];
@@ -38,6 +41,7 @@ impl Command {
             Self::PressGuideButton => "\u{2302}",
             Self::ReconnectStream => "\u{27f3}",
             Self::Settings => "\u{2699}",
+            Self::LatencyTest => "\u{23f1}",
             Self::ExitGame => "\u{2715}",
             Self::QuitApp => "\u{2716}",
         }
@@ -50,6 +54,7 @@ impl Command {
             Self::PressGuideButton => i18n.text("paused-xbox-guide"),
             Self::ReconnectStream => i18n.text("paused-reconnect"),
             Self::Settings => i18n.text("menu-settings"),
+            Self::LatencyTest => i18n.text("paused-latency-test"),
             Self::ExitGame => i18n.text("paused-exit-stream"),
             Self::QuitApp => i18n.text("paused-quit-app"),
         }
@@ -246,6 +251,14 @@ impl App {
                     streaming.press_guide_button();
                 }
                 self.menu.open = false;
+            }
+            Command::LatencyTest => {
+                if let Some(streaming) = self.state.streaming_mut() {
+                    streaming.set_paused(false);
+                }
+                self.menu.open = false;
+                crate::api::streaming::rtc::probe::REQUESTED
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
             }
             Command::ExitGame => {
                 self.exit_stream().await;

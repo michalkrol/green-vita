@@ -121,6 +121,7 @@ error-class-network = Network connection failed — check the Wi-Fi connection
 paused-reconnect = Reconnect stream
 stalled-banner = Stream stalled while idle — the console stopped sending video. Resume may recover it; otherwise reconnect.
 paused-xbox-guide = Xbox guide
+paused-latency-test = Latency test
 paused-exit-stream = Exit stream
 paused-quit-app = Quit app (LiveArea)
 paused-next-stream = next stream

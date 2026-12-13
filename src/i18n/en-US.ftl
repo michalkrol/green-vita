@@ -56,6 +56,7 @@ paused-resume = Return to game
 paused-xbox-button = Xbox button
 paused-exit-game = Exit game
 paused-xbox-guide = Xbox guide
+paused-latency-test = Latency test
 paused-exit-stream = Exit stream
 paused-quit-app = Quit app (LiveArea)
 paused-next-stream = next stream

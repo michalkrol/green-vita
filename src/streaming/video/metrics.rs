@@ -133,6 +133,9 @@ pub(crate) struct MetricsSnapshot {
     pub(crate) au_scratch: u64,
     // 0.5.9: gamepad input packets actually sent per second.
     pub(crate) input_sent: u64,
+    // 0.5.12: latency probe result (press -> reaction AU complete, ms) that
+    // landed in this second; 0 = none.
+    pub(crate) probe_ms: u64,
 }
 
 pub(crate) struct VideoMetrics {
@@ -260,6 +263,7 @@ pub(crate) struct VideoMetrics {
     // Perf-plan stage 3; see MetricsSnapshot.
     pub(crate) au_scratch: AtomicU64,
     pub(crate) input_sent: AtomicU64,
+    pub(crate) probe_ms: AtomicU64,
 }
 
 pub(crate) static METRICS: VideoMetrics = VideoMetrics {
@@ -373,6 +377,7 @@ pub(crate) static METRICS: VideoMetrics = VideoMetrics {
     rtc_pump_max_us: AtomicU64::new(0),
     au_scratch: AtomicU64::new(0),
     input_sent: AtomicU64::new(0),
+    probe_ms: AtomicU64::new(0),
 };
 
 
@@ -592,6 +597,7 @@ pub(crate) fn drain_metrics() -> MetricsSnapshot {
         rtc_pump_max_us: METRICS.rtc_pump_max_us.swap(0, Ordering::Relaxed),
         au_scratch: METRICS.au_scratch.swap(0, Ordering::Relaxed),
         input_sent: METRICS.input_sent.swap(0, Ordering::Relaxed),
+        probe_ms: METRICS.probe_ms.swap(0, Ordering::Relaxed),
     }
 }
 
@@ -687,6 +693,7 @@ pub(crate) fn reset_session_metrics() {
     METRICS.rtc_pump_max_us.store(0, Ordering::Relaxed);
     METRICS.au_scratch.store(0, Ordering::Relaxed);
     METRICS.input_sent.store(0, Ordering::Relaxed);
+    METRICS.probe_ms.store(0, Ordering::Relaxed);
 }
 
     /// Flush the RAM-buffered metrics CSV log to disk once at session end.

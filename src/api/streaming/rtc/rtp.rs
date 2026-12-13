@@ -733,6 +733,7 @@ impl VideoRtp {
         METRICS
             .au_submitted
             .fetch_add(1, Ordering::Relaxed);
+        crate::api::streaming::rtc::probe::note_au(data.len(), unit.has_idr, Instant::now());
         if !(data.starts_with(&[0, 0, 0, 1]) || data.starts_with(&[0, 0, 1])) {
             METRICS.au_no_startcode.fetch_add(1, Ordering::Relaxed);
         }
