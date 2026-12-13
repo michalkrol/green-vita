@@ -278,6 +278,7 @@ pub(crate) fn begin_session() {
     flush();
     // A request left over from the previous session must not fire here.
     DRAIN_KEYFRAME_REQUEST.store(false, Ordering::Relaxed);
+    super::rtx_timing::begin_session(crate::pipeline::media::assembler::repair_policy().base_us);
     if let Ok(mut log) = LOG.lock() {
         *log = Some(DrainLog {
             started_at: Instant::now(),
@@ -317,6 +318,7 @@ pub(crate) fn flush() {
         log.lines.len(),
         log.dropped
     ));
+    content.push_str(&super::rtx_timing::summary());
     for line in &log.lines {
         content.push_str(line);
         content.push('\n');

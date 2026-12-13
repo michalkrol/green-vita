@@ -149,6 +149,9 @@ pub(crate) struct MetricsSnapshot {
     pub(crate) dec_call_max_us: u64,
     pub(crate) dec_lock_max_us: u64,
     pub(crate) dec_loop_max_us: u64,
+    pub(crate) rtx_lat_n: u64,
+    pub(crate) rtx_lat_late: u64,
+    pub(crate) rtx_lat_max_us: u64,
 }
 
 pub(crate) struct VideoMetrics {
@@ -284,6 +287,12 @@ pub(crate) struct VideoMetrics {
     pub(crate) dec_call_max_us: AtomicU64,
     pub(crate) dec_lock_max_us: AtomicU64,
     pub(crate) dec_loop_max_us: AtomicU64,
+    /// 0.5.22: RTX packets that answered one of our NACKs (rtx_timing.rs).
+    pub(crate) rtx_lat_n: AtomicU64,
+    /// ... of which arrived later than the repair budget after the NACK.
+    pub(crate) rtx_lat_late: AtomicU64,
+    /// Slowest NACK-to-RTX delay this second.
+    pub(crate) rtx_lat_max_us: AtomicU64,
 }
 
 pub(crate) static METRICS: VideoMetrics = VideoMetrics {
@@ -404,6 +413,9 @@ pub(crate) static METRICS: VideoMetrics = VideoMetrics {
     dec_call_max_us: AtomicU64::new(0),
     dec_lock_max_us: AtomicU64::new(0),
     dec_loop_max_us: AtomicU64::new(0),
+    rtx_lat_n: AtomicU64::new(0),
+    rtx_lat_late: AtomicU64::new(0),
+    rtx_lat_max_us: AtomicU64::new(0),
 };
 
 
@@ -634,6 +646,9 @@ pub(crate) fn drain_metrics() -> MetricsSnapshot {
         dec_call_max_us: METRICS.dec_call_max_us.swap(0, Ordering::Relaxed),
         dec_lock_max_us: METRICS.dec_lock_max_us.swap(0, Ordering::Relaxed),
         dec_loop_max_us: METRICS.dec_loop_max_us.swap(0, Ordering::Relaxed),
+        rtx_lat_n: METRICS.rtx_lat_n.swap(0, Ordering::Relaxed),
+        rtx_lat_late: METRICS.rtx_lat_late.swap(0, Ordering::Relaxed),
+        rtx_lat_max_us: METRICS.rtx_lat_max_us.swap(0, Ordering::Relaxed),
     }
 }
 
@@ -736,6 +751,9 @@ pub(crate) fn reset_session_metrics() {
     METRICS.dec_call_max_us.store(0, Ordering::Relaxed);
     METRICS.dec_lock_max_us.store(0, Ordering::Relaxed);
     METRICS.dec_loop_max_us.store(0, Ordering::Relaxed);
+    METRICS.rtx_lat_n.store(0, Ordering::Relaxed);
+    METRICS.rtx_lat_late.store(0, Ordering::Relaxed);
+    METRICS.rtx_lat_max_us.store(0, Ordering::Relaxed);
 }
 
     /// Flush the RAM-buffered metrics CSV log to disk once at session end.

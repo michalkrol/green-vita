@@ -147,6 +147,8 @@ pub(crate) struct VideoRtp {
     /// push and flushed by media::send_nack (capped; give-up falls back to
     /// the existing damage/PLI path).
     pending_nacks: Vec<(u16, u16)>,
+    /// 0.5.22: NACK send stamps -> NACK-to-repair delay histogram.
+    nack_clock: crate::streaming::video::rtx_timing::NackClock,
     /// 8a shadow (§3): the new AccessUnitAssembler fed every packet in
     /// parallel with the legacy path. Never authoritative.
     shadow: AccessUnitAssembler,
@@ -297,6 +299,7 @@ impl VideoRtp {
             twcc_recorder: Recorder::new(LOCAL_RTCP_SENDER_SSRC),
             rr: ReceptionStats::new(),
             pending_nacks: Vec::new(),
+            nack_clock: Default::default(),
             shadow: AccessUnitAssembler::new(),
             shadow_cmp: ShadowComparator::new(),
             arrival: mismatch_log::ArrivalRing::new(),
@@ -333,6 +336,11 @@ impl VideoRtp {
         {
             return self.receive_rtx(worker, packet, keyframe_requested);
         }
+        self.nack_clock.on_packet(
+            packet.header.sequence_number,
+            SHADOW_CLOCK.elapsed().as_micros() as u64,
+            crate::streaming::video::rtx_timing::Answer::Original,
+        );
         self.total_bytes += 12 + packet.payload.len() as u64;
 
         // 2a observability (2026-10-30): count packets carrying at least one
@@ -1088,6 +1096,11 @@ impl VideoRtp {
             return stats;
         }
         let original_seq = u16::from_be_bytes([packet.payload[0], packet.payload[1]]);
+        self.nack_clock.on_packet(
+            original_seq,
+            SHADOW_CLOCK.elapsed().as_micros() as u64,
+            crate::streaming::video::rtx_timing::Answer::Rtx,
+        );
         let mut unwrapped = packet;
         unwrapped.header.sequence_number = original_seq;
         unwrapped.payload = Bytes::copy_from_slice(&unwrapped.payload[2..]);
@@ -1156,7 +1169,12 @@ impl VideoRtp {
 
     /// S5b: drain for media::send_nack.
     pub(crate) fn take_pending_nacks(&mut self) -> Vec<(u16, u16)> {
-        std::mem::take(&mut self.pending_nacks)
+        let ranges = std::mem::take(&mut self.pending_nacks);
+        if !ranges.is_empty() {
+            self.nack_clock
+                .on_nacked(&ranges, SHADOW_CLOCK.elapsed().as_micros() as u64);
+        }
+        ranges
     }
 }
 
