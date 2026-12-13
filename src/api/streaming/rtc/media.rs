@@ -91,6 +91,10 @@ static NEGOTIATED_RTX_MAP: LazyLock<RwLock<HashMap<u8, u8>>> =
 /// and capture-to-arrival latency. Initialized once at first use.
 pub(crate) static PROCESS_START: LazyLock<Instant> = LazyLock::new(Instant::now);
 
+/// B3: set once the negotiated SRTP cipher has been recorded (srtp.txt).
+static SRTP_CIPHER_RECORDED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 /// S5b-3 (fork-trace fix): RTX SSRC -> primary SSRC from the answer's
 /// `a=ssrc-group:FID` lines. The fork's bind-time learning is dead for us
 /// (deferred track codec => fuzzy-search None => bind skipped; the
@@ -548,6 +552,25 @@ impl VideoReceiver {
         }
         // Passive SR sensor (ungated): one get_stats probe per interval until
         // the first SR; after each window reset, one probe refreshes the count.
+        // B3 (2026-12-13): record the negotiated SRTP cipher once per process
+        // (ux0:data/xcloud-rust/srtp.txt), so the profile preference in
+        // peer.rs is verifiable by FTP pull.
+        if !SRTP_CIPHER_RECORDED.load(Ordering::Relaxed) {
+            let stats = peer.get_stats(now, rtc::statistics::StatsSelector::None);
+            if let Some(cipher) = stats
+                .transport()
+                .map(|t| t.srtp_cipher.clone())
+                .filter(|c| !c.is_empty())
+            {
+                SRTP_CIPHER_RECORDED.store(true, Ordering::Relaxed);
+                eprintln!("SRTP cipher: {cipher}");
+                #[cfg(target_os = "vita")]
+                {
+                    let _ = std::fs::create_dir_all("ux0:data/xcloud-rust");
+                    let _ = std::fs::write("ux0:data/xcloud-rust/srtp.txt", format!("{cipher}\n"));
+                }
+            }
+        }
         if METRICS.rtcp_sr_count.load(Ordering::Relaxed) == 0 {
             use rtc::rtp_transceiver::rtp_sender::RtpCodecKind;
             use rtc::statistics::report::RTCStatsReportEntry;
