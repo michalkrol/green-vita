@@ -41,7 +41,16 @@ const LAG_FLUSH_ENABLED: bool = false;
 /// requests (repair Short ~21 IDR/min: +300 ms; 0.5.7 reorder fix ~3 IDR/min:
 /// lag grew through the session) and not with ~40/min (pre-fix false damage).
 /// `None` disables it.
-const PERIODIC_KEYFRAME_INTERVAL: Option<Duration> = Some(Duration::from_secs(5));
+/// 0.5.10: 5 -> 3 s (user: 0.5.8 stopped the accumulation; a shorter interval
+/// gives the console queue less time to grow between resets).
+const PERIODIC_KEYFRAME_INTERVAL: Option<Duration> = Some(Duration::from_secs(3));
+/// 0.5.10: each request used to go out twice — RTCP PLI and the control
+/// channel's `videoKeyframeRequested` — and the console sometimes answered
+/// both (0.5.8/0.5.9: 1.3-1.4 IDRs per request after the natural 30 s IDR).
+/// Only the PLI is sent now: it is what the browser client uses (38 per
+/// session, chrome-dumps/README.md) and each PLI forces an IDR. Set true to
+/// restore the control-channel message.
+const KEYFRAME_VIA_CONTROL_CHANNEL: bool = false;
 const INITIAL_VIDEO_GRACE: Duration = Duration::from_millis(500);
 const INITIAL_VIDEO_KEYFRAME_INTERVAL: Duration = Duration::from_millis(500);
 /// When true, no keyframe requests are sent (initial watchdog, recovery PLI).
@@ -358,7 +367,9 @@ impl<B: RtcSessionBackend> RtcSession<B> {
         crate::streaming::video::metrics::METRICS
             .kf_req
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        self.backend.notify_keyframe_requested(&mut self.peer);
+        if KEYFRAME_VIA_CONTROL_CHANNEL {
+            self.backend.notify_keyframe_requested(&mut self.peer);
+        }
         self.video.request_keyframe(&mut self.peer);
     }
 
