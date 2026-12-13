@@ -149,9 +149,12 @@ pub enum RepairWindow {
     /// Balanced - many; Patient - a lot, unplayable"). Repair quality is
     /// better with a window, but playability wins by default; the setting
     /// remains for quality-first sessions.
-    #[default]
     Off,
     /// 17 ms park — tightest chain hold; loses fills that land later.
+    /// Default since 0.5.28: with the decoder drain (0.5.18+) Short repaired
+    /// 87-100 % of damaged frames per session with no felt latency cost (the
+    /// earlier "+300 ms" verdict was the decoder-park confound).
+    #[default]
     Short,
     /// 40 ms park — the pre-2026-11-25 fixed budget.
     Balanced,
@@ -277,6 +280,11 @@ pub struct Settings {
     /// keyframe requests during such a freeze skip the 2 s storm cooldown.
     /// 0 = the 0.5.22 behaviour. Applies at the next stream start.
     pub burst_policy: u8,
+    /// Hidden, 0.5.28: absorb bursts instead of freezing. 1 = the decode
+    /// queue may grow to 12 AUs and any backlog of 3+ is decoded without the
+    /// pacing gap (catch-up); 0 = 6 AUs, catch-up only after a 500 ms
+    /// standing backlog (default, the 0.5.27 behaviour). Next stream start.
+    pub burst_queue: u8,
     /// Hidden, 0.5.17: tag AU pts with sequence numbers for the dec_lag
     /// readout. Default false (suspected of halving decode throughput in
     /// 0.5.16). Applies at the next stream start.
@@ -350,14 +358,15 @@ impl Default for Settings {
             manual_twcc_60ms: false,
             resolution_lever: 0,
             srtp_gcm: false,
-            periodic_reset_mode: 0,
+            periodic_reset_mode: 2,
             periodic_reset_ms: 0,
             probe_button: 0,
-            decoder_drain: 0,
+            decoder_drain: 1,
             decoder_pts: false,
             sps_level: 0,
             low_delay_mode: -1,
             burst_policy: 1,
+            burst_queue: 0,
             color_profile: ColorProfile::default(),
             direct_present: true,
             swap_shoulders_and_triggers: false,

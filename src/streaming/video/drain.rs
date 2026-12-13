@@ -66,7 +66,7 @@ const SETTLE: Duration = Duration::from_secs(1);
 /// Minimum time between drains.
 const COOLDOWN: Duration = Duration::from_secs(5);
 /// Keyframe re-request interval while a drain waits for an IDR.
-const REASK: Duration = Duration::from_secs(1);
+const REASK: Duration = Duration::from_millis(300);
 /// Pictures above the floor before a drain pays off: one extra picture
 /// (17 ms) is not worth a keyframe and a restart (0.5.17 drained for +1
 /// twice, each a visible hitch).
@@ -385,7 +385,7 @@ mod tests {
     }
 
     #[test]
-    fn burst_parks_drain_after_settling_and_reask_each_second() {
+    fn burst_parks_drain_after_settling_and_reask_every_300_ms() {
         let base = Instant::now();
         let mut policy = started(MODE_RESTART, base);
         for i in 0..10 {
@@ -395,9 +395,9 @@ mod tests {
         assert!(!policy.poll(at(base, 1_000)), "inside the settle window");
         assert!(policy.poll(at(base, 1_500)));
         assert!(!policy.drain_before(false, at(base, 1_500)));
-        assert!(!policy.poll(at(base, 2_000)));
-        assert!(policy.poll(at(base, 2_500)));
-        assert!(policy.drain_before(true, at(base, 2_500)));
+        assert!(!policy.poll(at(base, 1_700)));
+        assert!(policy.poll(at(base, 1_800)));
+        assert!(policy.drain_before(true, at(base, 1_800)));
     }
 
     #[test]

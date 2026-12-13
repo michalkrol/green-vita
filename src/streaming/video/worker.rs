@@ -32,6 +32,19 @@ use crate::pipeline::decode::{Admission, DecodeScheduler, SchedulerMode};
 // Keep only one compressed frame queued at the default 30 FPS to minimize glass-to-glass
 // latency. Faster streams may still use a larger burst buffer.
 const MAX_PENDING_ACCESS_UNITS: usize = 6;
+/// 0.5.28 `burst_queue` 1: channel capacity and the extra admission depth.
+const BURST_QUEUE_CAPACITY: usize = 12;
+const BURST_QUEUE_EXTRA: usize = 6;
+/// 0.5.28 `burst_queue` 1: a backlog this deep is caught up at once.
+const BURST_CATCHUP_DEPTH: usize = 3;
+/// 0.5.28: the pacing gap halves after this long without a park.
+const GAP_DECAY_AFTER: Duration = Duration::from_secs(10);
+/// 0.5.28 hidden `burst_queue` (see settings.rs).
+pub(crate) static BURST_QUEUE: AtomicU8 = AtomicU8::new(0);
+
+fn burst_queue_on() -> bool {
+    BURST_QUEUE.load(Ordering::Relaxed) != 0
+}
 
 /// 0.5.27: the decode call time assumed in the pacing budget (measured
 /// 2.3 ms average), so the start-to-start pace matches 0.5.26 when calls
@@ -145,7 +158,7 @@ impl VideoDecodeWorker {
         }
         let decoder = decoder.expect("decoder created after retry loop");
         direct_output.decoder_ready.store(true, Ordering::Release);
-        let (access_units, worker_access_units) = bounded(MAX_PENDING_ACCESS_UNITS);
+        let (access_units, worker_access_units) = bounded(BURST_QUEUE_CAPACITY);
         let (commands, worker_commands) = unbounded();
         let generation = Arc::new(AtomicU64::new(0));
         let worker_generation = Arc::clone(&generation);
@@ -263,9 +276,18 @@ impl VideoDecodeWorker {
                 Err(SendTimeoutError::Disconnected(_)) => false,
             };
         }
+        // burst_queue 0: keep the 0.5.27 hard cap (the channel was 6 deep).
+        if !burst_queue_on() && self.access_units.len() >= MAX_PENDING_ACCESS_UNITS {
+            metrics::METRICS.queue_full.fetch_add(1, Ordering::Relaxed);
+            return false;
+        }
         if let Admission::RejectQueueFull = self
             .scheduler
-            .admit(self.access_units.len(), source_frame_duration_us, boost)
+            .admit(
+                self.access_units.len(),
+                source_frame_duration_us,
+                boost + if burst_queue_on() { BURST_QUEUE_EXTRA } else { 0 },
+            )
         {
             metrics::METRICS.queue_full.fetch_add(1, Ordering::Relaxed);
             return false;
@@ -355,7 +377,11 @@ fn run_decode_loop(
     // 0.5.27 standing-backlog detection + pacing diagnostics (decaying sums).
     let mut backlog_since: Option<Instant> = None;
     let mut catching_up = false;
-    let (mut pace_work_us, mut pace_sleep_us, mut pace_n) = (0u64, 0u64, 0u64);
+    // Exponential averages (µs) of work and sleep per AU, for the log.
+    let (mut pace_work_us, mut pace_sleep_us) = (0f32, 0f32);
+    // 0.5.28 gap decay: last park after warm-up / last gap change.
+    let mut last_gap_park: Option<Instant> = None;
+    let mut last_gap_change = Instant::now();
 
     loop {
         select_biased! {
@@ -429,7 +455,27 @@ fn run_decode_loop(
                         && present_gap_ms < PRESENT_GAP_MAX_MS
                     {
                         present_gap_ms *= 2;
+                        last_gap_change = Instant::now();
                         eprintln!("hw_buffered after warm-up: decode gap -> {present_gap_ms} ms");
+                        let gap = present_gap_ms;
+                        drain::note(|| format!("pacing gap -> {gap} ms (park)"));
+                    }
+                    if frames_decoded > PRESENT_WARMUP_FRAMES
+                        && metrics::METRICS.hw_buffered.load(Ordering::Relaxed) != hw_before
+                    {
+                        last_gap_park = Some(Instant::now());
+                    }
+                    // 0.5.28: the gap used to only ratchet up (2 -> 4 -> 8 ms
+                    // after one burst, for the whole session). Halve it after
+                    // GAP_DECAY_AFTER without a park.
+                    if present_gap_ms > PRESENT_GAP_MS
+                        && last_gap_change.elapsed() >= GAP_DECAY_AFTER
+                        && last_gap_park.is_none_or(|at| at.elapsed() >= GAP_DECAY_AFTER)
+                    {
+                        present_gap_ms /= 2;
+                        last_gap_change = Instant::now();
+                        let gap = present_gap_ms;
+                        drain::note(|| format!("pacing gap -> {gap} ms (quiet)"));
                     }
                     // 0.5.16: the restarted decoder gets the widest gap for a
                     // while so a burst behind the IDR does not park again.
@@ -463,11 +509,13 @@ fn run_decode_loop(
                         catching_up = false;
                     } else {
                         let since = *backlog_since.get_or_insert(now);
-                        if !catching_up && now.duration_since(since) >= STANDING_QUEUE {
+                        let burst = burst_queue_on() && queued >= BURST_CATCHUP_DEPTH;
+                        if !catching_up && (burst || now.duration_since(since) >= STANDING_QUEUE) {
                             catching_up = true;
-                            let (w, sl) = (pace_work_us / pace_n.max(1), pace_sleep_us / pace_n.max(1));
+                            let (w, sl) = (pace_work_us as u64, pace_sleep_us as u64);
+                            let why = if burst { "burst" } else { "standing queue" };
                             drain::note(|| {
-                                format!("standing queue: depth={queued} avg work={w}us avg sleep={sl}us -> catch-up")
+                                format!("{why}: depth={queued} avg work={w}us avg sleep={sl}us -> catch-up")
                             });
                         }
                     }
@@ -475,9 +523,8 @@ fn run_decode_loop(
                     if !catching_up {
                         sleep(budget.saturating_sub(work));
                     }
-                    pace_work_us = pace_work_us * 59 / 60 + work.as_micros() as u64;
-                    pace_sleep_us = pace_sleep_us * 59 / 60 + slept_from.elapsed().as_micros() as u64;
-                    pace_n = (pace_n * 59 / 60 + 1).max(1);
+                    pace_work_us += (work.as_micros() as f32 - pace_work_us) / 60.0;
+                    pace_sleep_us += (slept_from.elapsed().as_micros() as f32 - pace_sleep_us) / 60.0;
                     metrics::METRICS
                         .dec_loop_max_us
                         .fetch_max(loop_started_at.elapsed().as_micros() as u64, Ordering::Relaxed);

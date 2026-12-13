@@ -279,6 +279,9 @@ impl<B: RtcSessionBackend> RtcSession<B> {
         // 0.5.16: a decoder drain waits for an IDR (see streaming::video::drain).
         if crate::streaming::video::drain::DRAIN_KEYFRAME_REQUEST.swap(false, Ordering::Relaxed) {
             keyframe_requested = true;
+            // 0.5.28: a pending drain is latency on screen; its re-asks (every
+            // 300 ms) skip the 2 s storm cooldown like a freeze's do.
+            KEYFRAME_URGENT.store(true, Ordering::Relaxed);
         }
         self.request_keyframe(keyframe_requested, now);
         // REMB-only feedback experiment: RTCP stays otherwise silent (no RR/SR),
