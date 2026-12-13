@@ -6,25 +6,8 @@ use anyhow::{Result, bail};
 use std::os::raw::c_void;
 use vitasdk_sys::*;
 
-// 0.5.16: `sceAvcdecDecodeStop` is exported by SceVideodecUser (NID 0x9648D853,
-// the same library as sceAvcdecDecode) and is in VitaSDK's
-// libSceVideodec_stub.a, but vitasdk-sys 0.3.3 has no binding for it.
-// It stops the decode and returns the pictures still inside the decoder.
-#[cfg(target_os = "vita")]
-unsafe extern "C" {
-    fn sceAvcdecDecodeStop(
-        decoder: *const SceAvcdecCtrl,
-        array_picture: *mut SceAvcdecArrayPicture,
-    ) -> core::ffi::c_int;
-}
-
-/// Picture slots handed to `sceAvcdecDecodeStop` per call (all point at the
-/// target buffer; the pictures are stale and overwritten by the next decode).
-const DRAIN_SLOTS: usize = 16;
 /// Most output slots a decode call may offer (drain mode 3).
 const MAX_OUTPUT_SLOTS: usize = 4;
-/// Upper bound on `sceAvcdecDecodeStop` calls per drain.
-const DRAIN_MAX_CALLS: usize = 8;
 
 /// Result of one `decode` call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,18 +87,34 @@ impl Drop for AvcdecLibrary {
     }
 }
 
-struct AvcdecDecoder(SceAvcdecCtrl);
+struct AvcdecDecoder {
+    ctrl: SceAvcdecCtrl,
+    /// False between a delete and a successful re-create (0.5.18 restart),
+    /// so drop never deletes a handle twice.
+    live: bool,
+}
+
+impl AvcdecDecoder {
+    fn delete(&mut self) {
+        if self.live {
+            self.live = false;
+            unsafe {
+                sceAvcdecDeleteDecoder(&mut self.ctrl);
+            }
+        }
+    }
+}
 
 impl Drop for AvcdecDecoder {
     fn drop(&mut self) {
-        unsafe {
-            sceAvcdecDeleteDecoder(&mut self.0);
-        }
+        self.delete();
     }
 }
 
 pub struct HwVideoDecoder {
     decoder: AvcdecDecoder,
+    /// Creation parameters, reused by `restart_in_place`.
+    query: SceAvcdecQueryDecoderInfo,
     _frame_memory: CdramBlock,
     _library: AvcdecLibrary,
     width: u32,
@@ -173,10 +172,14 @@ impl HwVideoDecoder {
             if ret < 0 {
                 bail!("sceAvcdecCreateDecoder failed: {ret:#x}");
             }
-            let decoder = AvcdecDecoder(decoder_control);
+            let decoder = AvcdecDecoder {
+                ctrl: decoder_control,
+                live: true,
+            };
 
             Ok(Self {
                 decoder,
+                query,
                 _frame_memory: frame_memory,
                 _library: library,
                 width: config.output_width,
@@ -251,7 +254,7 @@ impl HwVideoDecoder {
             pPicture: pointers.as_mut_ptr(),
         };
 
-        let ret = unsafe { sceAvcdecDecode(&self.decoder.0, &au, &mut array_picture) };
+        let ret = unsafe { sceAvcdecDecode(&self.decoder.ctrl, &au, &mut array_picture) };
         if ret < 0 {
             bail!("sceAvcdecDecode failed: {ret:#x}");
         }
@@ -290,40 +293,26 @@ impl HwVideoDecoder {
         })
     }
 
-    /// 0.5.16: empties the decoder with `sceAvcdecDecodeStop`, writing every
-    /// picture still inside it into `target` (stale, never shown: the caller
-    /// decodes the IDR into the same buffer right after). Returns how many
-    /// pictures came out. The next AU fed must be an IDR. An error leaves the
-    /// caller to recreate the decoder.
-    pub fn drain_parked(&mut self, target: VideoTextureTarget) -> Result<u32> {
-        let output_pitch = target.pitch / self.bytes_per_pixel;
-        if output_pitch < self.width {
-            bail!("drain target pitch {output_pitch} is smaller than {}", self.width);
+    /// 0.5.18: empties the decoder by deleting and recreating only its
+    /// handle on the same frame memory (the library and the CDRAM block stay;
+    /// the full rebuild took ~208 ms on device, sceAvcdecDecodeStop fails with
+    /// 0x80620002). The next AU fed must be an IDR. On error the handle is
+    /// gone and the caller must drop this decoder.
+    pub fn restart_in_place(&mut self) -> Result<()> {
+        self.decoder.delete();
+        let mut control = SceAvcdecCtrl {
+            handle: 0,
+            frameBuf: self.decoder.ctrl.frameBuf,
+        };
+        let ret = unsafe {
+            sceAvcdecCreateDecoder(SCE_VIDEODEC_TYPE_HW_AVCDEC, &mut control, &self.query)
+        };
+        if ret < 0 {
+            bail!("sceAvcdecCreateDecoder (restart) failed: {ret:#x}");
         }
-        let mut total = 0u32;
-        for _ in 0..DRAIN_MAX_CALLS {
-            let mut pictures: [SceAvcdecPicture; DRAIN_SLOTS] =
-                std::array::from_fn(|_| self.picture_template(target.ptr as *mut u8, output_pitch));
-            let mut pointers: [*mut SceAvcdecPicture; DRAIN_SLOTS] = [std::ptr::null_mut(); DRAIN_SLOTS];
-            for (slot, picture) in pointers.iter_mut().zip(pictures.iter_mut()) {
-                *slot = std::ptr::from_mut(picture);
-            }
-            let mut array_picture = SceAvcdecArrayPicture {
-                numOfOutput: 0,
-                numOfElm: DRAIN_SLOTS as u32,
-                pPicture: pointers.as_mut_ptr(),
-            };
-            let ret = decode_stop(&self.decoder.0, &mut array_picture);
-            if ret < 0 {
-                bail!("sceAvcdecDecodeStop failed: {ret:#x}");
-            }
-            let out = array_picture.numOfOutput.min(DRAIN_SLOTS as u32);
-            total += out;
-            if out < DRAIN_SLOTS as u32 {
-                break;
-            }
-        }
-        Ok(total)
+        self.decoder.ctrl = control;
+        self.decoder.live = true;
+        Ok(())
     }
 
     fn picture_template(&self, output_ptr: *mut u8, output_pitch: u32) -> SceAvcdecPicture {
@@ -353,17 +342,6 @@ impl HwVideoDecoder {
             info: unsafe { std::mem::zeroed() },
         }
     }
-}
-
-#[cfg(target_os = "vita")]
-fn decode_stop(decoder: &SceAvcdecCtrl, array_picture: &mut SceAvcdecArrayPicture) -> i32 {
-    unsafe { sceAvcdecDecodeStop(decoder, array_picture) }
-}
-
-/// Host builds have no decoder: report failure so callers fall back.
-#[cfg(not(target_os = "vita"))]
-fn decode_stop(_decoder: &SceAvcdecCtrl, _array_picture: &mut SceAvcdecArrayPicture) -> i32 {
-    -1
 }
 
 /// 0.5.16: AUs fed after the one whose picture came out. `fed` is the tag of

@@ -257,11 +257,15 @@ pub struct Settings {
     /// 1 = Menu (in-game pause menu; includes the game's render queue).
     pub probe_button: u8,
     /// Hidden, 0.5.16: decoder drain (streaming::video::drain). 0 = off
-    /// (dec_lag readout only, default), 1 = empty the decoder with
-    /// sceAvcdecDecodeStop before an IDR, 2 = recreate the decoder before an
+    /// (dec_lag readout only, default), 1 = restart the decoder handle in
+    /// place before an IDR (0.5.18), 2 = rebuild the whole decoder before an
     /// IDR, 3 = up to 4 output pictures per decode call. Applies at the next
     /// stream start. Edit settings.json.
     pub decoder_drain: u8,
+    /// Hidden, 0.5.18: rewrite the SPS level_idc to this value before
+    /// decoding (0 = untouched; e.g. 30 = level 3.0). Applies at the next
+    /// stream start.
+    pub sps_level: u8,
     /// Hidden, 0.5.17: tag AU pts with sequence numbers for the dec_lag
     /// readout. Default false (suspected of halving decode throughput in
     /// 0.5.16). Applies at the next stream start.
@@ -340,6 +344,7 @@ impl Default for Settings {
             probe_button: 0,
             decoder_drain: 0,
             decoder_pts: false,
+            sps_level: 0,
             color_profile: ColorProfile::default(),
             direct_present: true,
             swap_shoulders_and_triggers: false,

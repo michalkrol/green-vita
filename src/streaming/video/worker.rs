@@ -458,7 +458,7 @@ fn decode_queued_access_unit(
     generation: &AtomicU64,
     latest_result: &Mutex<Option<DecodeResult>>,
     result_ready: &tokio::sync::Notify,
-    access_unit: QueuedAccessUnit,
+    mut access_unit: QueuedAccessUnit,
     direct_output: &DirectVideoOutput,
     retire: bool,
     scratch: Option<DirectVideoTargetGuard<'_>>,
@@ -514,11 +514,10 @@ fn decode_queued_access_unit(
         .dec_lock_max_us
         .fetch_max(lock_started_at.elapsed().as_micros() as u64, Ordering::Relaxed);
 
-    // 0.5.16 drain: empty the decoder right before this IDR, into the buffer
-    // the IDR is decoded into next, so the stale pictures are never shown. A
-    // decoder created just now is empty already.
+    // 0.5.16 drain: empty the decoder right before this IDR (its held
+    // pictures are discarded unseen). A decoder created just now is empty.
     if drain_method != drain::MODE_OFF && !report.recreated {
-        report.drained = drain_decoder(decoder, config, direct_target.target, drain_method);
+        report.drained = drain_decoder(decoder, config, drain_method);
         if decoder.is_none() {
             publish_result(
                 latest_result,
@@ -529,13 +528,23 @@ fn decode_queued_access_unit(
         }
     }
 
+    // 0.5.18 hidden experiment: rewrite the SPS level so the decoder sizes
+    // a smaller reference buffer (it holds exactly 5 pictures at 3.2/720p).
+    let sps_level = drain::SPS_LEVEL.load(Ordering::Relaxed);
+    if sps_level != 0
+        && let Some(original) = drain::patch_sps_level(&mut access_unit.data, sps_level)
+        && original != sps_level
+    {
+        drain::note(|| format!("sps level {original} -> {sps_level}"));
+    }
+
     // Measure the hardware call and contain an unexpected decoder panic inside its worker.
     let decode_started_at = Instant::now();
     let mut decode_result = decode_caught(decoder, &access_unit.data, direct_target.target, slots);
-    if report.drained == Some(drain::MODE_STOP) && !matches!(decode_result, Ok(Ok(_))) {
-        // The stopped decoder refused the IDR: recreate it and decode the IDR
+    if report.drained == Some(drain::MODE_RESTART) && !matches!(decode_result, Ok(Ok(_))) {
+        // The restarted decoder refused the IDR: rebuild it and decode the IDR
         // again rather than lose it (a lost IDR freezes until the next one).
-        drain::note(|| "drain: IDR refused after stop; recreating and decoding it again".to_owned());
+        drain::note(|| "drain: IDR refused after restart; rebuilding and decoding it again".to_owned());
         *decoder = None;
         match HwVideoDecoder::new(config) {
             Ok(new_decoder) => {
@@ -666,32 +675,33 @@ fn decode_caught(
     }))
 }
 
-/// 0.5.16: empties the decoder before an IDR. Method 1 = sceAvcdecDecodeStop
-/// (falls back to recreating when it fails), 2 = recreate. Returns the method
-/// that took effect; leaves `decoder` None only when recreating failed.
+/// Empties the decoder before an IDR. Method 1 (0.5.18) = delete and
+/// recreate the handle in place, falling back to a full rebuild when that
+/// fails; 2 = full rebuild (library + memory, ~208 ms on device). Returns
+/// the method that took effect; leaves `decoder` None only when the rebuild
+/// failed.
 fn drain_decoder(
     decoder: &mut Option<HwVideoDecoder>,
     config: DecoderConfig,
-    target: VideoTextureTarget,
     method: u8,
 ) -> Option<u8> {
     let started_at = Instant::now();
-    if method == drain::MODE_STOP {
+    if method == drain::MODE_RESTART {
         let result = catch_unwind(AssertUnwindSafe(|| {
             decoder
                 .as_mut()
                 .expect("decoder present")
-                .drain_parked(target)
+                .restart_in_place()
         }));
         match result {
-            Ok(Ok(pictures)) => {
+            Ok(Ok(())) => {
                 let took_us = started_at.elapsed().as_micros();
-                drain::note(|| format!("drain: stop ok, {pictures} pictures out, {took_us} us"));
+                drain::note(|| format!("drain: restarted in place, {took_us} us"));
                 metrics::METRICS.dec_drains.fetch_add(1, Ordering::Relaxed);
-                return Some(drain::MODE_STOP);
+                return Some(drain::MODE_RESTART);
             }
-            Ok(Err(error)) => drain::note(|| format!("drain: stop failed ({error:#}); recreating")),
-            Err(_) => drain::note(|| "drain: stop panicked; recreating".to_owned()),
+            Ok(Err(error)) => drain::note(|| format!("drain: restart failed ({error:#}); rebuilding")),
+            Err(_) => drain::note(|| "drain: restart panicked; rebuilding".to_owned()),
         }
     }
     *decoder = None;
@@ -699,12 +709,12 @@ fn drain_decoder(
         Ok(new_decoder) => {
             *decoder = Some(new_decoder);
             let took_us = started_at.elapsed().as_micros();
-            drain::note(|| format!("drain: recreated, {took_us} us"));
+            drain::note(|| format!("drain: rebuilt, {took_us} us"));
             metrics::METRICS.dec_drains.fetch_add(1, Ordering::Relaxed);
             Some(drain::MODE_RECREATE)
         }
         Err(error) => {
-            drain::note(|| format!("drain: recreate failed: {error:#}"));
+            drain::note(|| format!("drain: rebuild failed: {error:#}"));
             None
         }
     }

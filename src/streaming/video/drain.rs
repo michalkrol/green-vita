@@ -11,9 +11,15 @@
 //! picture that comes out carries its own AU's number, so the difference is
 //! the number of parked pictures (`dec_lag`).
 //!
+//! Device result (0.5.17): a fresh decoder always holds exactly 5 pictures
+//! (its reference buffer at level 3.2 / 720p) before the first comes out;
+//! the start-of-stream burst parks 7-15 more. Draining before an IDR takes
+//! the depth back to 5. `sceAvcdecDecodeStop` fails (0x80620002); a full
+//! rebuild costs ~208 ms.
+//!
 //! Hidden setting `decoder_drain` (applies at the next stream start):
-//! 0 = off (readout only), 1 = empty the decoder with `sceAvcdecDecodeStop`
-//! right before an IDR, 2 = recreate the decoder right before an IDR,
+//! 0 = off (readout only), 1 = restart the decoder handle in place right
+//! before an IDR (0.5.18), 2 = rebuild the whole decoder right before an IDR,
 //! 3 = let each decode call hand out up to [`MULTI_SLOTS`] pictures (written
 //! into the same buffer, newest last), so a parked picture leaves at the next
 //! call without any keyframe.
@@ -23,7 +29,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
 pub(crate) const MODE_OFF: u8 = 0;
-pub(crate) const MODE_STOP: u8 = 1;
+pub(crate) const MODE_RESTART: u8 = 1;
 pub(crate) const MODE_RECREATE: u8 = 2;
 pub(crate) const MODE_MULTI: u8 = 3;
 
@@ -34,6 +40,10 @@ pub(crate) static DECODER_DRAIN: AtomicU8 = AtomicU8::new(MODE_OFF);
 /// call itself still ~2.3 ms; this switch A/Bs whether the tags cause it.
 /// Without tags `dec_lag` is -1 and the drain policy counts parks instead.
 pub(crate) static PTS_TAGS: AtomicBool = AtomicBool::new(false);
+/// 0.5.18 hidden `sps_level`: rewrite `level_idc` of every SPS to this value
+/// before decoding (0 = untouched). Tests whether the decoder sizes its
+/// 5-picture reference buffer from the level (3.0 would allow 3).
+pub(crate) static SPS_LEVEL: AtomicU8 = AtomicU8::new(0);
 /// Set by the decode thread while a drain waits for an IDR; the RTC pump
 /// turns it into a keyframe request.
 pub(crate) static DRAIN_KEYFRAME_REQUEST: AtomicBool = AtomicBool::new(false);
@@ -50,6 +60,10 @@ const SETTLE: Duration = Duration::from_secs(1);
 const COOLDOWN: Duration = Duration::from_secs(5);
 /// Keyframe re-request interval while a drain waits for an IDR.
 const REASK: Duration = Duration::from_secs(1);
+/// Pictures above the floor before a drain pays off: one extra picture
+/// (17 ms) is not worth a keyframe and a restart (0.5.17 drained for +1
+/// twice, each a visible hitch).
+const MIN_EXCESS: u32 = 2;
 
 /// The output slot count for a decode call in `mode`.
 pub(crate) fn output_slots(mode: u8) -> usize {
@@ -61,9 +75,9 @@ pub(crate) fn output_slots(mode: u8) -> usize {
 #[derive(Debug)]
 pub(crate) struct DrainPolicy {
     mode: u8,
-    /// Parked depth measured right after the last drain (0 at start). A
-    /// drain is due only when the depth rises above it, so a decoder that
-    /// always keeps one picture after a restart does not drain in a loop.
+    /// Depth when the first picture came out after the decoder started or
+    /// was drained (its reference buffer, 5 on device). A drain is due only
+    /// when the depth rises `MIN_EXCESS` above it, so no drain loop.
     floor: u32,
     /// The next measured depth becomes the floor.
     floor_pending: bool,
@@ -83,7 +97,7 @@ impl DrainPolicy {
         Self {
             mode,
             floor: 0,
-            floor_pending: false,
+            floor_pending: true,
             lag: None,
             parks: 0,
             last_park_at: None,
@@ -116,7 +130,7 @@ impl DrainPolicy {
     }
 
     fn drains(&self) -> bool {
-        self.mode == MODE_STOP || self.mode == MODE_RECREATE
+        self.mode == MODE_RESTART || self.mode == MODE_RECREATE
     }
 
     /// A decode call kept the AU without handing out a picture.
@@ -158,7 +172,7 @@ impl DrainPolicy {
             return false;
         }
         if self.pending_since.is_some() {
-            if self.depth() <= self.floor {
+            if self.depth() < self.floor + MIN_EXCESS {
                 // Nothing left to clear (the decoder caught up by itself).
                 self.pending_since = None;
                 self.last_ask_at = None;
@@ -179,7 +193,7 @@ impl DrainPolicy {
         let cooled = self
             .last_drain_at
             .is_none_or(|at| now.duration_since(at) >= COOLDOWN);
-        if self.depth() > self.floor && settled && cooled {
+        if self.depth() >= self.floor + MIN_EXCESS && settled && cooled {
             self.pending_since = Some(now);
             self.last_ask_at = Some(now);
             return true;
@@ -191,6 +205,33 @@ impl DrainPolicy {
     pub(crate) fn drain_before(&self, is_idr: bool) -> bool {
         is_idr && self.drains() && self.pending_since.is_some()
     }
+}
+
+/// Rewrites `level_idc` in every SPS NAL of an Annex-B access unit.
+/// Returns the original level of the last SPS found, `None` without one.
+/// `level_idc` is the 4th SPS byte (after the NAL header, profile_idc and
+/// the constraint flags); emulation prevention cannot occur before it as
+/// profile_idc is never 0, and is skipped defensively if it does.
+pub(crate) fn patch_sps_level(data: &mut [u8], level: u8) -> Option<u8> {
+    let mut original = None;
+    let mut i = 0;
+    while i + 3 <= data.len() {
+        if data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1 {
+            let nal = i + 3;
+            if nal + 3 < data.len()
+                && data[nal] & 0x1f == 7
+                && data[nal + 1] != 0
+                && !(data[nal + 2] == 0 && data[nal + 1] == 0)
+            {
+                original = Some(data[nal + 3]);
+                data[nal + 3] = level;
+            }
+            i = nal;
+        } else {
+            i += 1;
+        }
+    }
+    original
 }
 
 /// RAM-buffered drain log, written once at session end to
@@ -263,13 +304,30 @@ mod tests {
         base + Duration::from_millis(ms)
     }
 
+    /// Fresh decoder: 5 parks fill the reference buffer, then pictures.
+    fn started(mode: u8, base: Instant) -> DrainPolicy {
+        let mut policy = DrainPolicy::new(mode);
+        for i in 0..5 {
+            policy.on_parked(at(base, i * 10));
+        }
+        assert_eq!(policy.on_picture(None), Some(5));
+        policy
+    }
+
+    #[test]
+    fn clean_start_never_drains() {
+        let base = Instant::now();
+        let mut policy = started(MODE_RESTART, base);
+        assert!(!policy.poll(at(base, 60_000)));
+    }
+
     #[test]
     fn off_and_multi_never_ask() {
         let base = Instant::now();
         for mode in [MODE_OFF, MODE_MULTI] {
-            let mut policy = DrainPolicy::new(mode);
+            let mut policy = started(mode, base);
             for _ in 0..10 {
-                policy.on_parked(base);
+                policy.on_parked(at(base, 100));
             }
             assert!(!policy.poll(at(base, 10_000)));
             assert!(!policy.drain_before(true));
@@ -277,94 +335,107 @@ mod tests {
     }
 
     #[test]
-    fn waits_for_the_burst_to_settle_then_asks_once_per_second() {
+    fn burst_parks_drain_after_settling_and_reask_each_second() {
         let base = Instant::now();
-        let mut policy = DrainPolicy::new(MODE_STOP);
-        policy.on_parked(base);
-        policy.on_parked(at(base, 300));
-        assert_eq!(policy.on_picture(Some(2)), None);
-        // Still inside the settle window after the last park.
-        assert!(!policy.poll(at(base, 1_000)));
-        assert!(policy.poll(at(base, 1_300)));
-        assert!(policy.pending());
-        // Not an IDR: keep waiting; re-ask only after a second.
+        let mut policy = started(MODE_RESTART, base);
+        for i in 0..10 {
+            policy.on_parked(at(base, 300 + i * 20));
+        }
+        assert_eq!(policy.depth(), 15);
+        assert!(!policy.poll(at(base, 1_000)), "inside the settle window");
+        assert!(policy.poll(at(base, 1_500)));
         assert!(!policy.drain_before(false));
-        assert!(!policy.poll(at(base, 1_800)));
-        assert!(policy.poll(at(base, 2_300)));
+        assert!(!policy.poll(at(base, 2_000)));
+        assert!(policy.poll(at(base, 2_500)));
         assert!(policy.drain_before(true));
     }
 
     #[test]
-    fn floor_is_measured_after_a_drain_and_blocks_a_loop() {
+    fn one_extra_picture_is_tolerated_two_drain_after_cooldown() {
         let base = Instant::now();
-        let mut policy = DrainPolicy::new(MODE_RECREATE);
-        for i in 0..6 {
-            policy.on_parked(at(base, i * 50));
+        let mut policy = started(MODE_RECREATE, base);
+        for i in 0..10 {
+            policy.on_parked(at(base, 100 + i * 10));
         }
-        policy.on_picture(Some(6));
         assert!(policy.poll(at(base, 2_000)));
         policy.on_restarted(at(base, 2_100), true);
-        assert!(!policy.pending());
-        // The restarted decoder keeps its first IDR back once.
-        policy.on_parked(at(base, 2_100));
-        assert!(!policy.poll(at(base, 2_110)), "no floor yet: never ask");
-        assert_eq!(policy.on_picture(Some(1)), Some(1));
-        assert_eq!(policy.floor(), 1);
-        // Depth 1 == floor: nothing to do, ever.
-        assert!(!policy.poll(at(base, 60_000)));
-        // A later park above the floor drains again, after the cooldown.
+        for i in 0..5 {
+            policy.on_parked(at(base, 2_100 + i * 10));
+        }
+        assert!(!policy.poll(at(base, 2_160)), "floor not measured yet");
+        assert_eq!(policy.on_picture(None), Some(5));
         policy.on_parked(at(base, 3_000));
-        policy.on_picture(Some(2));
-        assert!(!policy.poll(at(base, 4_500)), "cooldown since the drain at 2.1 s");
-        assert!(policy.poll(at(base, 7_200)));
+        assert!(!policy.poll(at(base, 60_000)), "+1 is not worth a drain");
+        policy.on_parked(at(base, 61_000));
+        assert!(policy.poll(at(base, 62_100)));
     }
 
     #[test]
-    fn falls_back_to_park_count_without_pts_echo() {
+    fn cooldown_blocks_a_quick_second_drain() {
         let base = Instant::now();
-        let mut policy = DrainPolicy::new(MODE_STOP);
-        for i in 0..3 {
-            policy.on_parked(at(base, i * 10));
+        let mut policy = started(MODE_RESTART, base);
+        policy.on_restarted(at(base, 1_000), true);
+        for i in 0..5 {
+            policy.on_parked(at(base, 1_000 + i * 10));
         }
         policy.on_picture(None);
-        assert_eq!(policy.depth(), 3);
-        assert!(policy.poll(at(base, 1_100)));
-        policy.on_restarted(at(base, 1_200), true);
-        assert_eq!(policy.on_picture(None), Some(0));
-        assert!(!policy.poll(at(base, 30_000)));
+        policy.on_parked(at(base, 1_200));
+        policy.on_parked(at(base, 1_210));
+        assert!(!policy.poll(at(base, 3_000)), "cooldown since the drain at 1 s");
+        assert!(policy.poll(at(base, 6_100)));
     }
 
     #[test]
-    fn pending_drain_is_cancelled_when_the_depth_returns_to_the_floor() {
+    fn pts_readout_overrides_the_park_count() {
         let base = Instant::now();
-        let mut policy = DrainPolicy::new(MODE_STOP);
-        policy.on_parked(base);
-        policy.on_picture(Some(1));
-        assert!(policy.poll(at(base, 1_500)));
-        policy.on_picture(Some(0));
-        assert!(!policy.poll(at(base, 2_600)));
+        let mut policy = started(MODE_RESTART, base);
+        policy.on_parked(at(base, 100));
+        policy.on_parked(at(base, 110));
+        policy.on_picture(Some(7));
+        assert!(policy.poll(at(base, 1_200)));
+        policy.on_picture(Some(5));
+        assert!(!policy.poll(at(base, 2_300)), "caught up: pending cancelled");
         assert!(!policy.pending());
-        assert!(!policy.drain_before(true));
     }
 
     #[test]
-    fn error_recreate_resets_depth_without_starting_a_cooldown() {
+    fn error_rebuild_remeasures_the_floor_without_cooldown() {
         let base = Instant::now();
-        let mut policy = DrainPolicy::new(MODE_STOP);
-        policy.on_parked(base);
-        policy.on_picture(Some(1));
+        let mut policy = started(MODE_RESTART, base);
         policy.on_restarted(at(base, 100), false);
-        assert_eq!(policy.on_picture(Some(0)), Some(0));
+        for i in 0..5 {
+            policy.on_parked(at(base, 100 + i * 10));
+        }
+        assert_eq!(policy.on_picture(None), Some(5));
         policy.on_parked(at(base, 200));
-        policy.on_picture(Some(1));
+        policy.on_parked(at(base, 210));
         assert!(policy.poll(at(base, 1_300)), "no drain yet, so no cooldown");
     }
 
     #[test]
     fn output_slots_only_widen_in_multi_mode() {
         assert_eq!(output_slots(MODE_OFF), 1);
-        assert_eq!(output_slots(MODE_STOP), 1);
+        assert_eq!(output_slots(MODE_RESTART), 1);
         assert_eq!(output_slots(MODE_RECREATE), 1);
         assert_eq!(output_slots(MODE_MULTI), MULTI_SLOTS);
+    }
+
+    #[test]
+    fn sps_level_is_rewritten_in_place() {
+        // AUD, SPS (Main, level 3.2), PPS, IDR slice header bytes.
+        let mut au = vec![
+            0, 0, 0, 1, 0x09, 0x10, //
+            0, 0, 0, 1, 0x67, 0x4d, 0x40, 0x20, 0x95, 0xa0, //
+            0, 0, 0, 1, 0x68, 0xee, 0x3c, 0x80, //
+            0, 0, 1, 0x65, 0x88, 0x84,
+        ];
+        let before = au.clone();
+        assert_eq!(patch_sps_level(&mut au, 30), Some(32));
+        assert_eq!(au[13], 30);
+        let changed: Vec<usize> = (0..au.len()).filter(|&i| au[i] != before[i]).collect();
+        assert_eq!(changed, vec![13]);
+        let mut no_sps = vec![0, 0, 1, 0x41, 0x9a, 0x02];
+        assert_eq!(patch_sps_level(&mut no_sps, 30), None);
+        assert_eq!(no_sps, vec![0, 0, 1, 0x41, 0x9a, 0x02]);
     }
 }
