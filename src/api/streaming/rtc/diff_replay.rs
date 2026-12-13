@@ -450,7 +450,15 @@ fn dump_bucket1_clause_failures() {
     println!(
         "cases={cases} no_marker={no_marker} holes>0={has_holes} count==0={no_count} !had_first_slice={no_first}"
     );
-    // The diagnosis is data, not a verdict: assert we actually saw cases so
-    // the histogram cannot silently become vacuous.
-    assert!(cases > 0, "fixture shows zero bucket-1 cases — cannot diagnose");
+    // 2026-12-13 (0.5.7): the !had_first_slice cases were AU starts that
+    // arrived AFTER later packets of the same AU (reordering, not loss —
+    // legacy sorted by seq and rendered the full frame). The assembler now
+    // upgrades `had_first_slice` when the true first packet lands late; the
+    // fixture's bucket-1 count went 14 (318ac1c) -> 0. Guard it: any new
+    // first-slice bucket-1 case is a regression of that fix.
+    assert_eq!(
+        no_first, 0,
+        "reordered AU start resolved Damaged again (bucket-1 !had_first_slice)"
+    );
+    let _ = cases;
 }

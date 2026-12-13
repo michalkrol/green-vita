@@ -329,6 +329,25 @@ impl AccessUnitAssembler {
             // marker/oversize handling below.
             let is_duplicate = au.payloads.iter().any(|(existing, _)| *existing == seq);
             if !is_duplicate {
+                // 2026-12-13: a reordered AU start. The console sends ONE
+                // slice per frame, and on the Vita's Wi-Fi the start packet
+                // arrives after the second packet in ~0.5-1 % of AUs (decrypted
+                // dumps: 15 of 2029 AUs, start late by 64 us - 3 ms; zero AUs
+                // whose start never arrived). Before this, the AU stayed
+                // `had_first_slice == false` with every packet present, resolved
+                // Damaged, was dropped and (bounded staleness) cost a keyframe.
+                // Upgrade only when this verified start precedes every packet
+                // collected so far, i.e. it really is the AU's first packet;
+                // holes inside the AU are still checked at resolve.
+                if is_verified_start
+                    && !au.had_first_slice
+                    && au.payloads.iter().all(|(existing, _)| {
+                        let d = existing.wrapping_sub(seq);
+                        d != 0 && d < 0x8000
+                    })
+                {
+                    au.had_first_slice = true;
+                }
                 au.payloads.push((seq, payload.to_vec()));
                 au.raw_len += payload.len();
                 au.packet_count += 1;
@@ -1437,6 +1456,41 @@ fn make_fu_a_end(slice_data: &[u8]) -> Vec<u8> {
     let mut payload = vec![0x5C, 0x41]; // FU indicator (NRI=2) + end bit, type 1
     payload.extend_from_slice(slice_data);
     payload
+}
+
+#[cfg(test)]
+#[test]
+fn reordered_au_start_before_marker_completes() {
+    // 2026-12-13 device shape (decrypted dump): middle fragments arrive first,
+    // the FU-A start lands late, then the end/marker. All packets present.
+    let mut assembler = AccessUnitAssembler::new_without_grace();
+    assert!(assembler.push(101, 9000, false, &make_fu_a_middle(&[0xAA; 8]), 1000).is_none());
+    assert!(assembler.push(102, 9000, false, &make_fu_a_middle(&[0xBB; 8]), 1050).is_none());
+    assert!(assembler.push(100, 9000, false, &make_fu_a_start(&[0x01; 8]), 1100).is_none());
+    match assembler.push(103, 9000, true, &make_fu_a_end(&[0xCC; 8]), 1150) {
+        Some(AssemblyOutcome::Complete(desc)) => {
+            assert!(desc.had_first_slice);
+            assert_eq!(desc.holes, 0);
+            assert_eq!(desc.packet_count, 4);
+        }
+        other => panic!("reordered start with all packets present must complete: {other:?}"),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn lost_au_start_stays_damaged() {
+    // A start bit on a packet that is NOT the lowest seq (the real first
+    // packet is still missing) must not upgrade the AU.
+    let mut assembler = AccessUnitAssembler::new_without_grace();
+    assert!(assembler.push(101, 9000, false, &make_fu_a_middle(&[0xAA; 8]), 1000).is_none());
+    // Second slice start at seq 103 > 101: not the AU's first packet.
+    assert!(assembler.push(102, 9000, false, &make_fu_a_end(&[0xBB; 8]), 1050).is_none());
+    assert!(assembler.push(103, 9000, false, &make_fu_a_start(&[0x01; 8]), 1100).is_none());
+    match assembler.push(104, 9000, true, &make_fu_a_end(&[0xCC; 8]), 1150) {
+        Some(AssemblyOutcome::Damaged(desc)) => assert!(!desc.had_first_slice),
+        other => panic!("AU whose first packet never arrived must stay damaged: {other:?}"),
+    }
 }
 
 #[cfg(test)]
