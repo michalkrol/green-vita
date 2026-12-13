@@ -71,6 +71,8 @@ const REASK: Duration = Duration::from_secs(1);
 /// (17 ms) is not worth a keyframe and a restart (0.5.17 drained for +1
 /// twice, each a visible hitch).
 const MIN_EXCESS: u32 = 2;
+/// The smallest hold seen on device: the 720p level-3.2 DPB (5 frames).
+const MIN_FLOOR: u32 = 5;
 
 /// The output slot count for a decode call in `mode`.
 pub(crate) fn output_slots(mode: u8) -> usize {
@@ -88,6 +90,8 @@ pub(crate) struct DrainPolicy {
     floor: u32,
     /// The next measured depth becomes the floor.
     floor_pending: bool,
+    /// Highest floor measured this session (0.5.26: the floor never drops).
+    floor_max: u32,
     /// Depth read back from the pts tags; `None` until a picture echoes one.
     lag: Option<u32>,
     /// Parks since the decoder started or was last drained: the depth when
@@ -105,6 +109,7 @@ impl DrainPolicy {
             mode,
             floor: 0,
             floor_pending: true,
+            floor_max: 0,
             lag: None,
             parks: 0,
             last_park_at: None,
@@ -156,7 +161,19 @@ impl DrainPolicy {
             return None;
         }
         self.floor_pending = false;
-        self.floor = self.depth();
+        // 0.5.26: a frame dropped while the decoder refills (overflow,
+        // resync) makes it output one picture early -- "floor=4" -- and the
+        // next AU parks it back to 5 (all four cases on device, 16-700 ms
+        // later). The hold never really shrinks, so the floor never drops
+        // below MIN_FLOOR or below the highest measured this session; a
+        // false 4 used to trigger pointless +1 drains.
+        let measured = self.depth();
+        self.floor = measured.max(MIN_FLOOR).max(self.floor_max);
+        self.floor_max = self.floor;
+        if measured < self.floor {
+            let floor = self.floor;
+            note(|| format!("floor measured {measured}, kept {floor}"));
+        }
         Some(self.floor)
     }
 
@@ -401,6 +418,18 @@ mod tests {
         assert!(!policy.poll(at(base, 60_000)), "+1 is not worth a drain");
         policy.on_parked(at(base, 61_000));
         assert!(policy.poll(at(base, 62_100)));
+    }
+
+    #[test]
+    fn early_picture_does_not_lower_the_floor() {
+        let base = Instant::now();
+        let mut policy = DrainPolicy::new(MODE_RESTART);
+        for i in 0..4 {
+            policy.on_parked(at(base, i * 10));
+        }
+        assert_eq!(policy.on_picture(None), Some(MIN_FLOOR), "a false 4 is kept at 5");
+        policy.on_parked(at(base, 100));
+        assert!(!policy.drain_before(true, at(base, 10_000)), "5 is the floor, not +1");
     }
 
     #[test]
