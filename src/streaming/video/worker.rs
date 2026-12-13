@@ -33,6 +33,14 @@ use crate::pipeline::decode::{Admission, DecodeScheduler, SchedulerMode};
 // latency. Faster streams may still use a larger burst buffer.
 const MAX_PENDING_ACCESS_UNITS: usize = 6;
 
+/// 0.5.27: the decode call time assumed in the pacing budget (measured
+/// 2.3 ms average), so the start-to-start pace matches 0.5.26 when calls
+/// are fast and stops growing when they are slow.
+const PACE_NOMINAL_CALL_MS: u64 = 3;
+/// 0.5.27: AUs queued this long without the queue ever emptying = a standing
+/// backlog; decode without the pacing gap until it is gone.
+const STANDING_QUEUE: Duration = Duration::from_millis(500);
+
 /// 0.5.23 hidden `burst_policy` (see settings.rs): 1 = on (default), 0 = off.
 pub(crate) static BURST_POLICY: AtomicU8 = AtomicU8::new(1);
 /// How long an IDR may wait for a queue slot while the worker skips the
@@ -344,6 +352,10 @@ fn run_decode_loop(
     let mut policy = DrainPolicy::new(drain::DECODER_DRAIN.load(Ordering::Relaxed));
     let mut logged_depth: Option<u32> = None;
     let mut slow_frames: u32 = 0;
+    // 0.5.27 standing-backlog detection + pacing diagnostics (decaying sums).
+    let mut backlog_since: Option<Instant> = None;
+    let mut catching_up = false;
+    let (mut pace_work_us, mut pace_sleep_us, mut pace_n) = (0u64, 0u64, 0u64);
 
     loop {
         select_biased! {
@@ -427,7 +439,45 @@ fn run_decode_loop(
                     } else {
                         present_gap_ms
                     };
-                    sleep(Duration::from_millis(gap_ms));
+                    // 0.5.27: pace decode STARTS (gap + nominal call time)
+                    // instead of sleeping the full gap after every call. In
+                    // the 0.5.26 session the loop crept from ~11 to ~16-17 ms
+                    // per AU at 225 s -- the 60 fps arrival rate -- so a
+                    // 3-4 AU backlog never drained (+50-65 ms for the rest
+                    // of the session).
+                    let work = loop_started_at.elapsed();
+                    let budget = Duration::from_millis(gap_ms + PACE_NOMINAL_CALL_MS);
+                    // Standing backlog: AUs still queued for STANDING_QUEUE
+                    // straight -> decode them without a gap until empty. The
+                    // parks this may cause are drained at the next IDR; a
+                    // standing queue would cost its depth x 16.7 ms forever.
+                    let queued = access_units.len();
+                    let now = Instant::now();
+                    if queued == 0 {
+                        if let Some(since) = backlog_since.take()
+                            && catching_up
+                        {
+                            let ms = now.duration_since(since).as_millis();
+                            drain::note(|| format!("catch-up done after {ms} ms"));
+                        }
+                        catching_up = false;
+                    } else {
+                        let since = *backlog_since.get_or_insert(now);
+                        if !catching_up && now.duration_since(since) >= STANDING_QUEUE {
+                            catching_up = true;
+                            let (w, sl) = (pace_work_us / pace_n.max(1), pace_sleep_us / pace_n.max(1));
+                            drain::note(|| {
+                                format!("standing queue: depth={queued} avg work={w}us avg sleep={sl}us -> catch-up")
+                            });
+                        }
+                    }
+                    let slept_from = Instant::now();
+                    if !catching_up {
+                        sleep(budget.saturating_sub(work));
+                    }
+                    pace_work_us = pace_work_us * 59 / 60 + work.as_micros() as u64;
+                    pace_sleep_us = pace_sleep_us * 59 / 60 + slept_from.elapsed().as_micros() as u64;
+                    pace_n = (pace_n * 59 / 60 + 1).max(1);
                     metrics::METRICS
                         .dec_loop_max_us
                         .fetch_max(loop_started_at.elapsed().as_micros() as u64, Ordering::Relaxed);
