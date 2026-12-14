@@ -21,6 +21,31 @@ const AVCDEC_NUM_REF_FRAMES: u32 = 1;
 // RGB565 showed dark-scene banding (the RGB565 option was removed 2026-12-14).
 const RGBA8888_BYTES_PER_PIXEL: u32 = 4;
 
+// sceAvcdecSetLowDelayModeNongameapp is exported by SceVideodecLowDelayUser
+// (NID 0x6354EEFF), not the SceVideodecUser library the SDK stub imports
+// from; build.rs assembles vita-stubs/SceVideodecLowDelayUser.S under a
+// renamed symbol. Kernel side (SceAvcodec, 3.65, read 2026-12-14): codec
+// must be 0x1001; mode may hold only bits 2 and 4, which are written to the
+// codec engine (register bits 17/18).
+#[cfg(target_os = "vita")]
+unsafe extern "C" {
+    #[link_name = "sceAvcdecSetLowDelayModeNongameapp_ld"]
+    fn sceAvcdecSetLowDelayModeNongameapp(codec: SceVideodecType, mode: i32) -> i32;
+}
+
+fn apply_low_delay_mode() {
+    let mode = super::drain::LOW_DELAY_MODE.load(std::sync::atomic::Ordering::Relaxed);
+    if mode < 0 {
+        return;
+    }
+    #[cfg(target_os = "vita")]
+    let ret = unsafe { sceAvcdecSetLowDelayModeNongameapp(SCE_VIDEODEC_TYPE_HW_AVCDEC, mode) };
+    #[cfg(not(target_os = "vita"))]
+    let ret = 0;
+    eprintln!("low delay mode {mode}: ret {ret:#x}");
+    super::drain::note_session_fact(format!("low delay mode {mode}: ret {ret:#x}"));
+}
+
 struct AvcdecLibrary {
     module_loaded: bool,
 }
@@ -62,6 +87,7 @@ impl AvcdecLibrary {
         }
         // Decoder-hold research: the decoder's modules are loaded now.
         crate::shell::moddump::dump_if_requested();
+        apply_low_delay_mode();
 
         Ok(Self { module_loaded })
     }

@@ -30,19 +30,22 @@ history (`git log -- TODO.md`).
    document the setup, a settings.json key per network (home vs travel), a
    HUD hint when the path is the tunnel.
 
-5. **Decoder hold: the 5-picture hold is decided in the kernel (research
-   result, 0.5.41 dump, 2026-12-14).** sceAvcdec holds 5 pictures before
-   its first output (the H.264 maximum for 720p at level 3.2, ~83 ms at
-   60 fps) although the stream signals `max_dec_frame_buffering` 1. The
-   in-process module dump shows the user-side library (`SceAvcodecUser`,
-   `os0:us/avcodec_us.suprx`, 9.4 KB) is only syscall wrappers: every export
-   is `push; blx <movw ip,#0xf5x; svc 0>; pop`. No hold logic runs in our
-   process, so an in-app (taiHEN user) patch cannot change it. Remaining
-   path: a kernel plugin hooking the `SceAvcodec` kernel module (needs that
-   module decrypted from `os0:kd/` with a homebrew dumper, every player to
-   install the plugin, and risks hanging the codec engine). Parked unless
-   the payoff (up to ~67 ms) is judged worth that. The dump tool stays
-   (trigger file `ux0:data/xcloud-rust/dump-modules`).
+5. **Decoder hold (research, in progress, 2026-12-14).** sceAvcdec holds 5
+   pictures before its first output (the H.264 maximum for 720p at level
+   3.2, ~83 ms at 60 fps) although the stream signals
+   `max_dec_frame_buffering` 1.
+   - User-side library (`SceAvcodecUser`) = syscall wrappers only (0.5.41
+     dump), so the logic is in the kernel.
+   - Kernel `SceAvcodec` dumped through taiHEN (0.5.42, `kplugin/gvkdump`,
+     firmware 3.65). Export `_sceAvcdecSetLowDelayModeNongameapp`
+     (0x6B5D2664 -> 0x2276ebc): codec must be 0x1001, mode may hold only
+     bits 2 and 4, written to the codec engine (register bits 17/18,
+     mask 0x60000). Mode 0 clears them, 1 is rejected (0x80620002): exactly
+     the 0.5.19/0.5.21 results. Modes 2, 4, 6 never tried.
+   - Next: device test of `low_delay_mode` 2, 4, 6 (0.5.43). If none
+     changes the hold, trace `_sceAvcdecDecode` (0x2280be1 -> core
+     0x2278c54) to where a finished picture is held back, and patch it
+     from a kernel plugin loaded by GreenVita through taiHEN.
 6. **Multi-slot decoder output (future test).** Ask sceAvcdec for up to 4
    output pictures per decode call (removed experiment, drain mode 3 in
    0.5.16, never tested on device). It cannot shrink the 5-picture hold, but

@@ -26,6 +26,41 @@ fn main() {
 
     println!("cargo:rustc-env=GIT_SHA={}", git_sha);
     println!("cargo:rustc-env=BUILD_TIMESTAMP={}", build_timestamp);
+
+    // 0.5.19 (from 0.4.3): sceAvcdecSetLowDelayModeNongameapp lives in
+    // SceVideodecLowDelayUser (NID 0x6354EEFF), not the SceVideodecUser
+    // library the SDK stub imports from -- that stub resolves to NULL on
+    // device and the call crashes. Assemble a correct import stub (as/ar).
+    println!("cargo:rerun-if-changed=vita-stubs/SceVideodecLowDelayUser.S");
+    let target = std::env::var("TARGET").unwrap_or_default();
+    if target.contains("vita") {
+        let vitasdk = std::path::PathBuf::from(
+            std::env::var("VITASDK").expect("VITASDK env var is not set"),
+        );
+        let out_dir = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
+        let manifest_dir = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
+        let stub_src = manifest_dir.join("vita-stubs/SceVideodecLowDelayUser.S");
+        let obj = out_dir.join("SceVideodecLowDelayUser.o");
+        let lib = out_dir.join("libSceVideodecLowDelay_stub.a");
+        let status = Command::new(vitasdk.join("bin/arm-vita-eabi-as"))
+            .arg("--defsym")
+            .arg("GEN_WEAK_EXPORTS=0")
+            .arg(&stub_src)
+            .arg("-o")
+            .arg(&obj)
+            .status()
+            .expect("failed to run arm-vita-eabi-as");
+        assert!(status.success(), "arm-vita-eabi-as failed for low-delay stub");
+        let status = Command::new(vitasdk.join("bin/arm-vita-eabi-ar"))
+            .arg("crus")
+            .arg(&lib)
+            .arg(&obj)
+            .status()
+            .expect("failed to run arm-vita-eabi-ar");
+        assert!(status.success(), "arm-vita-eabi-ar failed for low-delay stub");
+        println!("cargo:rustc-link-search=native={}", out_dir.display());
+        println!("cargo:rustc-link-lib=static=SceVideodecLowDelay_stub");
+    }
 }
 
 fn non_empty_env(key: &str) -> Option<String> {
