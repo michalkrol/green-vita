@@ -24,7 +24,7 @@ settings-home-host = ホームホスト: { $host }
 action-back = 戻る
 
 mode-select-cloud-subtitle = Xbox Cloud Gaming でゲームをプレイ
-mode-select-home-subtitle = ローカルネットワーク上の Xbox 本体からストリーミング — リモートプレイ
+mode-select-home-subtitle = 自宅の Xbox からプレイ
 
 paused-resume = ゲームに戻る
 

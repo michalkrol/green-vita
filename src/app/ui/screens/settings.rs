@@ -427,11 +427,13 @@ fn checkbox_row(ui: &mut egui::Ui, selected: bool, checked: bool, label: String)
         } else {
             ui.visuals().text_color()
         };
-        ui.painter().text(
+        crate::app::ui::widgets::fitted_text(
+            ui.painter(),
             egui::pos2(box_rect.right() + 10.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
-            label,
-            egui::FontId::proportional(16.0),
+            &label,
+            16.0,
+            rect.right() - box_rect.right() - 18.0,
             text_color,
         );
     }

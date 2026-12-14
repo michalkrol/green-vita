@@ -250,14 +250,16 @@ pub(super) fn menu_item(
             egui::pos2(rect.min.x + ICON_COLUMN_WIDTH / 2.0, rect.center().y),
             egui::Align2::CENTER_CENTER,
             icon,
-            font_id.clone(),
+            font_id,
             text_color,
         );
-        ui.painter().text(
+        fitted_text(
+            ui.painter(),
             egui::pos2(rect.min.x + ICON_COLUMN_WIDTH, rect.center().y),
             egui::Align2::LEFT_CENTER,
             label,
-            font_id,
+            16.0,
+            rect.width() - ICON_COLUMN_WIDTH - 8.0,
             text_color,
         );
     }
@@ -301,4 +303,28 @@ pub fn draw_hold_progress_ring(ui: &mut egui::Ui, progress: f32) {
         egui::Color32::WHITE,
         egui::Stroke::NONE,
     ));
+}
+
+/// Draws one line of (translated) text, shrinking the font so the line fits
+/// in `max_width`: some languages need half again the width of English.
+/// Never below 60 % of `size`.
+pub fn fitted_text(
+    painter: &egui::Painter,
+    pos: egui::Pos2,
+    align: egui::Align2,
+    text: &str,
+    size: f32,
+    max_width: f32,
+    color: egui::Color32,
+) {
+    let width = painter
+        .layout_no_wrap(text.to_owned(), egui::FontId::proportional(size), color)
+        .size()
+        .x;
+    let size = if width > max_width && width > 0.0 {
+        (size * max_width / width).max(size * 0.6)
+    } else {
+        size
+    };
+    painter.text(pos, align, text, egui::FontId::proportional(size), color);
 }

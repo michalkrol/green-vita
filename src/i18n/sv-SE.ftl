@@ -24,7 +24,7 @@ settings-home-host = Hemvärd: { $host }
 action-back = Tillbaka
 
 mode-select-cloud-subtitle = Spel via Xbox Cloud Gaming
-mode-select-home-subtitle = Strömma din Xbox-konsol i hemnätverket — fjärrspel
+mode-select-home-subtitle = Strömma från din Xbox hemma
 
 paused-resume = Tillbaka till spelet
 

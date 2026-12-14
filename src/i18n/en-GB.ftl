@@ -19,7 +19,7 @@ settings-home-host = Home host: { $host }
 action-back = Back
 
 mode-select-cloud-subtitle = Stream Xbox Cloud Gaming titles
-mode-select-home-subtitle = Stream your local Xbox console — Remote Play
+mode-select-home-subtitle = Stream from your Xbox at home
 
 paused-resume = Return to game
 

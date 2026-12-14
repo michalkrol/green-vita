@@ -78,18 +78,23 @@ fn mode_card(
                 egui::StrokeKind::Inside,
             );
         }
-        ui.painter().text(
+        let max_width = rect.width() - 28.0;
+        crate::app::ui::widgets::fitted_text(
+            ui.painter(),
             rect.center() - egui::vec2(0.0, 14.0),
             egui::Align2::CENTER_CENTER,
-            i18n.text(title_key),
-            egui::FontId::proportional(28.0),
+            &i18n.text(title_key),
+            28.0,
+            max_width,
             text_color,
         );
-        ui.painter().text(
+        crate::app::ui::widgets::fitted_text(
+            ui.painter(),
             rect.center() + egui::vec2(0.0, 18.0),
             egui::Align2::CENTER_CENTER,
-            i18n.text(subtitle_key),
-            egui::FontId::proportional(15.0),
+            &i18n.text(subtitle_key),
+            15.0,
+            max_width,
             text_color,
         );
     }

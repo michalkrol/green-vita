@@ -24,7 +24,7 @@ settings-home-host = Thuishost: { $host }
 action-back = Terug
 
 mode-select-cloud-subtitle = Games via Xbox Cloud Gaming
-mode-select-home-subtitle = Stream je Xbox-console via het lokale netwerk — Remote Play
+mode-select-home-subtitle = Stream vanaf je Xbox thuis
 
 paused-resume = Terug naar het spel
 

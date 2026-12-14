@@ -24,7 +24,7 @@ settings-home-host = 本地主機: { $host }
 action-back = 返回
 
 mode-select-cloud-subtitle = 透過 Xbox Cloud Gaming 暢玩
-mode-select-home-subtitle = 透過區域網路串流你的 Xbox 主機 — 遠端遊玩
+mode-select-home-subtitle = 從家中的 Xbox 串流
 
 paused-resume = 返回遊戲
 

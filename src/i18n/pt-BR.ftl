@@ -24,7 +24,7 @@ settings-home-host = Host local: { $host }
 action-back = Voltar
 
 mode-select-cloud-subtitle = Jogos via Xbox Cloud Gaming
-mode-select-home-subtitle = Transmita do seu console Xbox na rede local — Jogo Remoto
+mode-select-home-subtitle = Jogue do seu Xbox de casa
 
 paused-resume = Voltar ao jogo
 

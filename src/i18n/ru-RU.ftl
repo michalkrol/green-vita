@@ -24,7 +24,7 @@ settings-home-host = Домашний хост: { $host }
 action-back = Назад
 
 mode-select-cloud-subtitle = Игры через Xbox Cloud Gaming
-mode-select-home-subtitle = Трансляция с вашей консоли Xbox по локальной сети — удалённая игра
+mode-select-home-subtitle = Игра с вашей Xbox дома
 
 paused-resume = Вернуться в игру
 
@@ -93,7 +93,7 @@ stalled-banner = Поток остановился из-за бездейств�
 paused-xbox-guide = Гид Xbox
 paused-latency-test = Тест задержки
 paused-exit-stream = Завершить стрим
-paused-quit-app = Выйти из приложения (LiveArea)
+paused-quit-app = Выйти в LiveArea
 paused-hint-view = Удерживать SELECT = это меню
 paused-hint-ps = PS нажать = гид Xbox · PS удерживать = главный экран Vita
 streaming-ps-hold-hint = Отпустите и снова нажмите PS = главный экран Vita · продолжайте удерживать = быстрое меню Vita

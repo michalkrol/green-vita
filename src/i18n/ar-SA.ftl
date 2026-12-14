@@ -24,7 +24,7 @@ settings-home-host = المضيف المنزلي: { $host }
 action-back = رجوع
 
 mode-select-cloud-subtitle = ألعاب عبر Xbox Cloud Gaming
-mode-select-home-subtitle = بث من جهاز Xbox الخاص بك عبر الشبكة المحلية — اللعب عن بُعد
+mode-select-home-subtitle = العب من جهاز Xbox في منزلك
 
 paused-resume = العودة إلى اللعبة
 
@@ -95,7 +95,7 @@ paused-latency-test = اختبار التأخير
 paused-exit-stream = إنهاء البث
 paused-quit-app = إغلاق التطبيق (LiveArea)
 paused-hint-view = ضغط مطوّل على SELECT = هذه القائمة
-paused-hint-ps = نقرة PS = دليل Xbox · ضغط مطوّل على PS = شاشة Vita الرئيسية
+paused-hint-ps = نقرة PS = دليل Xbox · ضغطة طويلة = الشاشة الرئيسية
 streaming-ps-hold-hint = اترك الزر ثم اضغط PS مجددًا = شاشة Vita الرئيسية · واصل الضغط = قائمة Vita السريعة
 net-cap-advice = فحص الاتصال: { $mbps } ميغابت/ث، { $rtt } مللي ث RTT — الحد المقترح: { $kbps } كيلوبت/ث
 net-cap-apply = تطبيق الحد

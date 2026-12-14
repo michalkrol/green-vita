@@ -172,14 +172,16 @@ fn overlay_row(
             egui::pos2(rect.min.x + ICON_COLUMN_WIDTH / 2.0, rect.center().y),
             egui::Align2::CENTER_CENTER,
             icon,
-            font_id.clone(),
+            font_id,
             text_color,
         );
-        ui.painter().text(
+        crate::app::ui::widgets::fitted_text(
+            ui.painter(),
             egui::pos2(rect.min.x + ICON_COLUMN_WIDTH, rect.center().y),
             egui::Align2::LEFT_CENTER,
             label,
-            font_id,
+            16.0,
+            rect.width() - ICON_COLUMN_WIDTH - 8.0,
             text_color,
         );
     }
@@ -187,13 +189,15 @@ fn overlay_row(
     response
 }
 
-/// One dim hint line under the menu: the gestures that open this menu and
-/// reach the host guide, depending on the in-stream control settings.
+/// Dim hint lines under the menu, one per gesture (joined they wrap to three
+/// lines in most languages): the gesture that opens this menu, and the PS
+/// button's when it is captured.
 fn footer_hint(i18n: &I18n, app: &App) -> String {
     let mut hint = i18n.text("paused-hint-view");
     if app.settings.ps_button_capture {
-        hint.push_str(" · ");
-        hint.push_str(&i18n.text("paused-hint-ps"));
+        hint.push('\n');
+        // "tap = … · hold = …": one line per gesture.
+        hint.push_str(&i18n.text("paused-hint-ps").replace(" · ", "\n"));
     }
     hint
 }

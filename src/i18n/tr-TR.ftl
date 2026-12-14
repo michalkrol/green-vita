@@ -24,7 +24,7 @@ settings-home-host = Ev ana makinesi: { $host }
 action-back = Geri
 
 mode-select-cloud-subtitle = Xbox Cloud Gaming ile oyun oyna
-mode-select-home-subtitle = Yerel ağdaki Xbox konsolunuzdan yayın — Uzaktan Oynama
+mode-select-home-subtitle = Evdeki Xbox'ınızdan oynayın
 
 paused-resume = Oyuna dön
 
