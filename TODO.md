@@ -30,6 +30,23 @@ history (`git log -- TODO.md`).
    document the setup, a settings.json key per network (home vs travel), a
    HUD hint when the path is the tunnel.
 
+5. **Decoder hold: patch sceAvcdec's 5-picture hold (research, in
+   progress).** sceAvcdec holds 5 pictures before its first output (the
+   H.264 maximum for 720p at level 3.2, ~83 ms at 60 fps) although the
+   stream signals `max_dec_frame_buffering` 1. Level changes and low-delay
+   mode cannot change it (PIPELINE-REDESIGN §8.3). Plan: dump the decoder's
+   user-side modules from the running app (0.5.41: trigger file
+   `ux0:data/xcloud-rust/dump-modules`, output in `moddump/`), find where
+   the hold size is computed, and patch it in-process at start (taiHEN
+   hook, no kernel plugin). If the hold is decided in the kernel driver or
+   the hardware, this path is closed. Payoff: up to 4 fewer held pictures
+   (~67 ms).
+6. **Multi-slot decoder output (future test).** Ask sceAvcdec for up to 4
+   output pictures per decode call (removed experiment, drain mode 3 in
+   0.5.16, never tested on device). It cannot shrink the 5-picture hold, but
+   may release pictures held beyond it without the drain's keyframe request
+   and 63 ms decoder restart.
+
 ## Done in 0.5.39
 
 - Earlier NACK: a hole inside a still-arriving frame is NACKed once it has

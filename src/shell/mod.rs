@@ -4,6 +4,7 @@ unsafe extern "C" {}
 
 pub(crate) mod direct_present;
 mod egui_painter;
+pub(crate) mod moddump;
 pub(crate) mod netctl;
 pub(crate) mod netprobe;
 pub(crate) mod power;
