@@ -15,6 +15,58 @@
 
 const TRIGGER: &str = "ux0:data/xcloud-rust/dump-modules";
 const OUT_DIR: &str = "ux0:data/xcloud-rust/moddump";
+/// Kernel half (kplugin/gvkdump.c): loaded through taiHEN only if present.
+const KERNEL_DUMPER: &str = "ux0:data/xcloud-rust/gvkdump.skprx";
+
+#[cfg(target_os = "vita")]
+#[repr(C)]
+struct TaiModuleArgs {
+    size: usize,
+    pid: i32,
+    args: usize,
+    argp: *mut core::ffi::c_void,
+    flags: i32,
+}
+
+#[cfg(target_os = "vita")]
+#[link(name = "taihen_stub", kind = "static")]
+unsafe extern "C" {
+    fn taiLoadStartKernelModuleForUser(path: *const core::ffi::c_char, args: *mut TaiModuleArgs) -> i32;
+    fn taiStopUnloadKernelModuleForUser(
+        modid: i32,
+        args: *mut TaiModuleArgs,
+        opt: *mut core::ffi::c_void,
+        res: *mut i32,
+    ) -> i32;
+}
+
+/// Loads the kernel dumper, which writes `kernel-modules.txt` and the
+/// kernel decoder segments during its start, then unloads it.
+#[cfg(target_os = "vita")]
+fn run_kernel_dumper(report: &mut String) {
+    use std::fmt::Write as _;
+    if std::fs::metadata(KERNEL_DUMPER).is_err() {
+        let _ = writeln!(report, "\nkernel dumper: {KERNEL_DUMPER} not present, skipped");
+        return;
+    }
+    let path = std::ffi::CString::new(KERNEL_DUMPER).expect("no NUL in path");
+    let mut args = TaiModuleArgs {
+        size: std::mem::size_of::<TaiModuleArgs>(),
+        pid: 0,
+        args: 0,
+        argp: std::ptr::null_mut(),
+        flags: 0,
+    };
+    let modid = unsafe { taiLoadStartKernelModuleForUser(path.as_ptr(), &mut args) };
+    let _ = writeln!(report, "\nkernel dumper: load ret={modid:#x}");
+    if modid >= 0 {
+        let mut res = 0;
+        let ret = unsafe {
+            taiStopUnloadKernelModuleForUser(modid, &mut args, std::ptr::null_mut(), &mut res)
+        };
+        let _ = writeln!(report, "kernel dumper: unload ret={ret:#x} res={res:#x}");
+    }
+}
 
 /// Names worth dumping: the AVC decoder and the video-decoder library.
 fn is_decoder_module(name: &str) -> bool {
@@ -68,6 +120,7 @@ pub(crate) fn dump_if_requested() {
             }
         }
     }
+    run_kernel_dumper(&mut report);
     let _ = std::fs::write(format!("{OUT_DIR}/modules.txt"), report);
 }
 
