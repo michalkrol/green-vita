@@ -138,9 +138,6 @@ impl InputPacket {
         bytes.push(self.metadata_frames.len() as u8);
         let now_u32 = uptime_ms_u32_since(SESSION_START.get().copied().unwrap_or_else(Instant::now));
         for frame in &self.metadata_frames {
-            crate::streaming::video::metrics::METRICS
-                .video_metadata_sent
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             push_le(bytes, frame.server_data_key.to_le_bytes());
             push_le(bytes, frame.first_frame_packet_arrival_ms.to_le_bytes());
             push_le(bytes, frame.frame_submitted_ms.to_le_bytes());

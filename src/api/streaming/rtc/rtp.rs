@@ -971,9 +971,6 @@ impl VideoRtp {
         Some((wall_us - media_us, wall_us, media_us))
     }
     pub(crate) fn total_bytes(&self) -> u64 { self.total_bytes }
-    /// 2026-10-30: stub 0 feeding the twcc_stride CSV — real value needs the
-    /// 2c tracker (median gap between observed transport-wide sequence numbers).
-    pub(crate) fn twcc_median_stride(&self) -> u16 { 0 }
     /// 2c (2026-10-30): drain the manual TWCC recorder — returns feedback for
     /// packets recorded since the previous call (the vendored Recorder
     /// advances its walk cursor, keeps the arrival map; empty vec = nothing

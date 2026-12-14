@@ -577,11 +577,6 @@ impl VideoReceiver {
         let pending_bytes: usize = self.packets.iter().map(|p| p.len()).sum();
         let queue_ms = (pending_bytes.saturating_mul(1000) / 192000) as u64;
         METRICS.audio_queue_ms.store(queue_ms, Ordering::Relaxed);
-        // Publish TWCC stride forensics (median sequence gap between annotated
-        // packets) into the summary line rendered below.
-        crate::streaming::video::metrics::METRICS
-            .twcc_stride
-            .store(self.rtp.twcc_median_stride() as u64, Ordering::Relaxed);
 
         // Publish inbound video bandwidth (kbps over the elapsed window) for the
         // Vita-link-headroom investigation.
