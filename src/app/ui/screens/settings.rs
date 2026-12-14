@@ -4,7 +4,7 @@ use crate::app::ui::header::show_header_row;
 use crate::app::ui::theme::Theme;
 use crate::app::ui::widgets::smooth_scroll_area;
 use crate::i18n::{I18n, arg_string};
-use crate::settings::{ColorProfile, H264Profile, RepairWindow, StreamDebugMode, parse_region_bypass_ip};
+use crate::settings::{ColorProfile, H264Profile, StreamDebugMode, parse_region_bypass_ip};
 use crate::{App, AppCommand, AppState, Locale};
 use anyhow::Result;
 use fluent_bundle::FluentArgs;
@@ -26,9 +26,7 @@ pub enum Command {
     SetStreamDebugMode(StreamDebugMode),
     SetVideoBitrateCap(u32),
     SetVideoH264Profile(H264Profile),
-    SetDamagePolicy(crate::settings::DamagePolicy),
     SetRepairWindow(crate::settings::RepairWindow),
-    SetLatencyProfile(crate::settings::LatencyProfile),
     SetColorProfile(crate::settings::ColorProfile),
     SetDirectPresent(bool),
     SetLatencyTestMode(bool),
@@ -48,9 +46,7 @@ enum SettingsRow {
     StreamDebug(StreamDebugMode),
     VideoBitrateCap(u32),
     VideoH264Profile(H264Profile),
-    DamagePolicy(crate::settings::DamagePolicy),
     RepairWindow(crate::settings::RepairWindow),
-    LatencyProfile(crate::settings::LatencyProfile),
     ColorProfile(crate::settings::ColorProfile),
     DirectPresent(bool),
     LatencyTest(bool),
@@ -106,8 +102,6 @@ fn settings_rows(app: &App) -> Vec<SettingsRow> {
     rows.push(SettingsRow::VideoBitrateCap(app.settings.video_bitrate_kbps));
     rows.push(SettingsRow::VideoH264Profile(app.settings.video_h264_profile));
     rows.push(SettingsRow::ColorProfile(app.settings.color_profile));
-    rows.push(SettingsRow::LatencyProfile(app.settings.latency_profile));
-    rows.push(SettingsRow::DamagePolicy(app.settings.damage_policy));
     rows.push(SettingsRow::RepairWindow(app.settings.repair_window));
     rows.push(SettingsRow::DirectPresent(app.settings.direct_present));
     rows.push(SettingsRow::StreamDebug(app.settings.stream_debug_mode));
@@ -360,64 +354,10 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
                 ui.separator();
                 {
                     let label = format!(
-                        "Latency profile: {}",
-                        match app.settings.latency_profile {
-                            crate::settings::LatencyProfile::Fast => "Fast",
-                            crate::settings::LatencyProfile::Smooth => "Smooth",
-                        }
-                    );
-                    if focus_row(ui, selected_index == row_index, label) {
-                        let next = match app.settings.latency_profile {
-                            crate::settings::LatencyProfile::Fast => {
-                                crate::settings::LatencyProfile::Smooth
-                            }
-                            crate::settings::LatencyProfile::Smooth => {
-                                crate::settings::LatencyProfile::Fast
-                            }
-                        };
-                        commands.push(Command::SetLatencyProfile(next).into());
-                    }
-                }
-                row_index += 1;
-
-                ui.add_space(14.0);
-                ui.separator();
-                {
-                    let label = format!(
-                        "Damage policy: {}",
-                        match app.settings.damage_policy {
-                            crate::settings::DamagePolicy::LowLatency => "Low latency",
-                            crate::settings::DamagePolicy::Balanced => "Balanced",
-                            crate::settings::DamagePolicy::Quality => "Quality",
-                        }
-                    );
-                    if focus_row(ui, selected_index == row_index, &label) {
-                        let next = match app.settings.damage_policy {
-                            crate::settings::DamagePolicy::LowLatency => {
-                                crate::settings::DamagePolicy::Balanced
-                            }
-                            crate::settings::DamagePolicy::Balanced => {
-                                crate::settings::DamagePolicy::Quality
-                            }
-                            crate::settings::DamagePolicy::Quality => {
-                                crate::settings::DamagePolicy::LowLatency
-                            }
-                        };
-                        commands.push(Command::SetDamagePolicy(next).into());
-                    }
-                }
-                row_index += 1;
-
-                ui.add_space(14.0);
-                ui.separator();
-                {
-                    let label = format!(
                         "Repair window: {}",
                         match app.settings.repair_window {
                             crate::settings::RepairWindow::Off => "Off",
                             crate::settings::RepairWindow::Short => "Short",
-                            crate::settings::RepairWindow::Balanced => "Balanced",
-                            crate::settings::RepairWindow::Patient => "Patient",
                         }
                     );
                     if focus_row(ui, selected_index == row_index, &label) {
@@ -426,12 +366,6 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
                                 crate::settings::RepairWindow::Short
                             }
                             crate::settings::RepairWindow::Short => {
-                                crate::settings::RepairWindow::Balanced
-                            }
-                            crate::settings::RepairWindow::Balanced => {
-                                crate::settings::RepairWindow::Patient
-                            }
-                            crate::settings::RepairWindow::Patient => {
                                 crate::settings::RepairWindow::Off
                             }
                         };
@@ -550,8 +484,6 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
                     "settings-bitrate",
                     "settings-color-profile",
                     "settings-direct-present-sub",
-                    "settings-latency-profile",
-                    "settings-damage-policy",
                     "settings-repair-window",
                     "settings-debug-modes",
                     "settings-latency-test",
@@ -782,47 +714,16 @@ impl App {
                 };
                 return self.handle_settings_command(Command::SetVideoH264Profile(next));
             }
-            SettingsRow::DamagePolicy(policy) => {
-                let next = match policy {
-                    crate::settings::DamagePolicy::LowLatency => {
-                        crate::settings::DamagePolicy::Balanced
-                    }
-                    crate::settings::DamagePolicy::Balanced => {
-                        crate::settings::DamagePolicy::Quality
-                    }
-                    crate::settings::DamagePolicy::Quality => {
-                        crate::settings::DamagePolicy::LowLatency
-                    }
-                };
-                return self.handle_settings_command(Command::SetDamagePolicy(next));
-            }
             SettingsRow::RepairWindow(policy) => {
                 let next = match policy {
                     crate::settings::RepairWindow::Off => {
                         crate::settings::RepairWindow::Short
                     }
                     crate::settings::RepairWindow::Short => {
-                        crate::settings::RepairWindow::Balanced
-                    }
-                    crate::settings::RepairWindow::Balanced => {
-                        crate::settings::RepairWindow::Patient
-                    }
-                    crate::settings::RepairWindow::Patient => {
                         crate::settings::RepairWindow::Off
                     }
                 };
                 return self.handle_settings_command(Command::SetRepairWindow(next));
-            }
-            SettingsRow::LatencyProfile(profile) => {
-                let next = match profile {
-                    crate::settings::LatencyProfile::Fast => {
-                        crate::settings::LatencyProfile::Smooth
-                    }
-                    crate::settings::LatencyProfile::Smooth => {
-                        crate::settings::LatencyProfile::Fast
-                    }
-                };
-                return self.handle_settings_command(Command::SetLatencyProfile(next));
             }
             SettingsRow::ColorProfile(profile) => {
                 let next = match profile {
@@ -955,37 +856,12 @@ impl App {
                 self.settings.video_h264_profile = profile;
                 self.settings.save();
             }
-            Command::SetDamagePolicy(policy) => {
-                self.settings.damage_policy = policy;
-                self.settings.save();
-                // Live: the RTP Damaged arm reads this per event — applies
-                // mid-stream without reconnecting (item 11).
-                crate::api::streaming::rtc::rtp::DAMAGE_POLICY.store(
-                    match policy {
-                        crate::settings::DamagePolicy::LowLatency => 0,
-                        crate::settings::DamagePolicy::Balanced => 1,
-                        crate::settings::DamagePolicy::Quality => 2,
-                    },
-                    std::sync::atomic::Ordering::Relaxed,
-                );
-            }
             Command::SetRepairWindow(policy) => {
                 self.settings.repair_window = policy;
                 self.settings.save();
-                // Live: the assembler reads this per damage event from the atomic.
-            }
-            Command::SetLatencyProfile(profile) => {
-                self.settings.latency_profile = profile;
-                self.settings.save();
-                // Live: the decode-bank admission limit reads this per submit
-                // (item 15) — applies mid-stream without reconnecting.
-                crate::streaming::video::worker::LATENCY_PROFILE.store(
-                    match profile {
-                        crate::settings::LatencyProfile::Fast => 0,
-                        crate::settings::LatencyProfile::Smooth => 1,
-                    },
-                    std::sync::atomic::Ordering::Relaxed,
-                );
+                // Live: the assembler reads this per damage event.
+                crate::pipeline::media::assembler::REPAIR_WINDOW_POLICY
+                    .store(policy.preset(), std::sync::atomic::Ordering::Relaxed);
             }
             Command::SetDirectPresent(enabled) => {
                 self.settings.direct_present = enabled;

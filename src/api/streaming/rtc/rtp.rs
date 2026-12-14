@@ -23,7 +23,7 @@ use rtc::rtp::codec::opus::OpusPacket;
 #[cfg(test)]
 use rtc::rtp::packetizer::Depacketizer;
 use rtc_media::io::sample_builder::SampleBuilder;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::time::Instant;
 #[cfg(test)]
 use std::time::Duration;
@@ -854,19 +854,6 @@ impl VideoRtp {
                 self.next_sequence = desc
                     .marker_seen
                     .then(|| desc.last_seq.wrapping_add(1));
-                // Step 6 (2026-11-26): the immediate keyframe request is a
-                // property of the SHED policies, not of damage itself. The
-                // LowLatency default is documented as "decodes through: brief
-                // artefacts, no stall", but this line requested a keyframe on
-                // EVERY damaged AU regardless of policy -- 128 damaged AUs
-                // became 112 PLIs and 199 IDRs (14.5 MB) in 736 s. Under
-                // LowLatency the gentler `record_damage` threshold (3 events at
-                // 60 fps) is the trigger, and the resync path requests the
-                // keyframe from `finish_au` while `waiting_for_keyframe` is set,
-                // so the chain still recovers.
-                if DAMAGE_POLICY.load(Ordering::Relaxed) != 0 {
-                    *keyframe_requested = true;
-                }
                 // 2026-11-26: prolonged-artefact reaction. A single first-slice
                 // loss can stay blocky until the console's next IDR (~2 s). If
                 // no clean AU has been submitted for >= 1 s, request one now
@@ -895,25 +882,6 @@ impl VideoRtp {
                 }
                 if desc.holes > 0 {
                     METRICS.dam_holes.fetch_add(1, Ordering::Relaxed);
-                }
-                // Step 6 damage policy (settings): Balanced sheds severe
-                // damage (leading slice lost / multi-hole — the worst
-                // decoder-concealment cases); Quality sheds EVERY damaged
-                // AU — artefact-free at the cost of a PLI→IDR micro-freeze
-                // per event. LowLatency (default) decodes through: the
-                // dropped AU makes the decoder conceal on the next Complete
-                // frames until the PLI/IDR resets the chain.
-                let severe = !desc.had_first_slice || desc.holes > 1;
-                let shed = match DAMAGE_POLICY.load(Ordering::Relaxed) {
-                    2 => true,
-                    1 => severe,
-                    _ => false,
-                };
-                if shed && !self.waiting_for_keyframe {
-                    self.waiting_for_keyframe = true;
-                    self.pli_idr_pending_at = Some(std::time::Instant::now());
-                    worker.begin_resync();
-                    METRICS.damaged_dropped.fetch_add(1, Ordering::Relaxed);
                 }
             }
             AssemblyOutcome::Discarded { .. } => {
@@ -1614,12 +1582,6 @@ fn randomized_differential_matches() {
 /// worker::exchange_sdp after signaling.
 static NEG_TWCC_EXT_ID: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 static NEG_AST_EXT_ID: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
-
-/// Damage policy (settings → stream start): 0 LowLatency (decode through —
-/// the decoder conceals on following frames), 1 Balanced (shed-to-IDR on
-/// severe damage), 2 Quality (shed-to-IDR on every damaged AU). Step 6;
-/// written by the app at stream start, read in the Damaged arm.
-pub(crate) static DAMAGE_POLICY: AtomicU8 = AtomicU8::new(0);
 
 /// 2026-11-26: if no clean AU has been submitted for this long while damage
 /// is still occurring, request a keyframe (prolonged-artefact reaction).

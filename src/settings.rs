@@ -113,26 +113,6 @@ pub enum StreamDebugMode {
     Full,
 }
 
-/// What happens when an access unit resolves Damaged (unrepairable in its
-/// grace/RTX window). Step 6 (2026-11-02): per-game artefact-vs-freeze
-/// choice. Damaged AUs are never decoded — the hardware decoder conceals on
-/// the FOLLOWING frames (macroblocking) until the PLI→IDR reset; the
-/// Quality/Balanced policies shed-to-IDR instead, trading a micro-freeze
-/// per damage event for artefact-free output.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub enum DamagePolicy {
-    /// Drop + decode-through: the decoder conceals on the next frames
-    /// (brief artefacts, no stall). Default.
-    #[default]
-    LowLatency,
-    /// Drop; immediate shed-to-IDR only on severe damage (leading slice
-    /// lost or multiple holes) — worst concealment avoided.
-    Balanced,
-    /// Drop + immediate shed-to-IDR on EVERY damaged frame — artefact-free,
-    /// accepts a micro-freeze per event.
-    Quality,
-}
-
 /// Repair-window policy (perf plan 2026-11-25): how long the assembler may
 /// hold the reference chain on a damaged AU while RTX retransmissions fill
 /// its holes. A park avoids a PLI/IDR and persistent artefacts at the cost of
@@ -142,24 +122,28 @@ pub enum DamagePolicy {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum RepairWindow {
     /// No park: damage resolves immediately (no RTX repair window).
-    ///
-    /// Default since 2026-11-26: the park holds the whole queue for the
-    /// window, so Balanced (40 ms) and Patient (60 ms) produced visible
-    /// freezes on every damaged AU (user: "Repair window Off - no freezes;
-    /// Balanced - many; Patient - a lot, unplayable"). Repair quality is
-    /// better with a window, but playability wins by default; the setting
-    /// remains for quality-first sessions.
     Off,
     /// 17 ms park — tightest chain hold; loses fills that land later.
     /// Default since 0.5.28: with the decoder drain (0.5.18+) Short repaired
     /// 87-100 % of damaged frames per session with no felt latency cost (the
     /// earlier "+300 ms" verdict was the decoder-park confound).
+    /// The 40 ms Balanced and 60 ms Patient presets were removed (cleanup
+    /// 2026-12-14): each park holds the whole queue, so they froze on every
+    /// damaged AU ("Patient - a lot, unplayable"); old settings files load
+    /// them as Short.
     #[default]
+    #[serde(alias = "Balanced", alias = "Patient")]
     Short,
-    /// 40 ms park — the pre-2026-11-25 fixed budget.
-    Balanced,
-    /// 60 ms park — longest chain hold, highest fill rate.
-    Patient,
+}
+
+impl RepairWindow {
+    /// The assembler preset (`REPAIR_WINDOW_POLICY`): 0 Off, 1 Short.
+    pub fn preset(self) -> u8 {
+        match self {
+            Self::Off => 0,
+            Self::Short => 1,
+        }
+    }
 }
 
 /// Hardware decoder output color profile. RGB565 (default) halves the
@@ -178,20 +162,6 @@ pub enum ColorProfile {
     /// Default: required for direct present (the framebuffer is A8B8G8R8).
     #[default]
     Rgba8888,
-}
-
-/// Decode-bank depth profile (item 15): Fast = shallow bank (target 0,
-    /// bursts shed or conceal — minimal floor); Smooth = deep bank (target 6,
-    /// hard cap 12 ≈ +100–200 ms floor) — bursts and damage-shed stalls
-    /// absorbed invisibly (the 0.3.1 quality recreation, accumulation-safe: the
-    /// bank is hard-capped in admission and TWCC stamps pre-bank).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub enum LatencyProfile {
-    /// Bank target 0, boost ≤2 (+33 ms worst case). Default.
-    #[default]
-    Fast,
-    /// Bank target 6, admission limit 12 (≈ +100–200 ms floor).
-    Smooth,
 }
 
 /// number of remembered bypass IPs
@@ -227,11 +197,6 @@ pub struct Settings {
     /// by the Vita's HW decoder. Main and High may produce artifacts or fail entirely
     /// depending on tile/bitstream compatibility.
     pub video_h264_profile: H264Profile,
-    /// What happens when an access unit resolves Damaged. LowLatency (default)
-    /// decodes through (decoder conceals — brief artefacts); Balanced sheds to
-    /// IDR on severe damage; Quality sheds on every damaged frame
-    /// (artefact-free, micro-freeze per event). See DamagePolicy.
-    pub damage_policy: DamagePolicy,
     /// Repair-window policy: how long a damaged AU may be held for RTX repair
     /// before resolving Damaged (PLI + decode-through concealment). See RepairWindow.
     pub repair_window: RepairWindow,
@@ -258,12 +223,6 @@ pub struct Settings {
     /// on. Turn OFF to use the SDL path so the debug HUD / latency square are
     /// visible -- that adds one frame of display latency.
     pub direct_present: bool,
-    /// Decode-bank depth profile (item 15): Fast = shallow bank (target 0,
-    /// bursts shed or conceal — minimal floor); Smooth = deep bank (target 6,
-    /// hard cap 12 ≈ +100–200 ms floor) — bursts and damage-shed stalls
-    /// absorbed invisibly (the 0.3.1 quality recreation, accumulation-safe: the bank
-    /// is hard-capped in admission and TWCC stamps pre-bank).
-    pub latency_profile: LatencyProfile,
     /// Hardware decoder output color profile (ColorProfile). Rgb565 default;
     /// Rgba8888 kills 565 dark-scene banding at +memory-bandwidth cost
     /// (TODO item 3). Takes effect on the next stream start.
@@ -317,9 +276,7 @@ impl Default for Settings {
             home_console_ip: None,
             video_bitrate_kbps: 15_000,
             video_h264_profile: H264Profile::default(),
-            damage_policy: DamagePolicy::default(),
             repair_window: RepairWindow::default(),
-            latency_profile: LatencyProfile::default(),
             manual_twcc_60ms: false,
             probe_button: 0,
             decoder_drain: 1,
@@ -480,5 +437,17 @@ mod region_bypass_tests {
         assert_eq!(settings.region_bypass_history.len(), REGION_BYPASS_HISTORY_LIMIT);
         assert_eq!(settings.region_bypass_history[0], "10.0.0.4");
         assert_eq!(settings.region_bypass_history[1], "10.0.0.6");
+    }
+
+    #[test]
+    fn settings_from_older_builds_still_load() {
+        // Removed options must not make the whole file fall back to defaults
+        // (that would drop the console IP and every other choice).
+        let old = r#"{"repair_window":"Patient","damage_policy":"Quality","latency_profile":"Smooth","periodic_reset_mode":1,"srtp_gcm":true,"home_console_ip":"192.168.0.10"}"#;
+        let settings: Settings = serde_json::from_str(old).expect("old settings parse");
+        assert_eq!(settings.repair_window, RepairWindow::Short);
+        assert_eq!(settings.home_console_ip.as_deref(), Some("192.168.0.10"));
+        let balanced: Settings = serde_json::from_str(r#"{"repair_window":"Balanced"}"#).unwrap();
+        assert_eq!(balanced.repair_window, RepairWindow::Short);
     }
 }

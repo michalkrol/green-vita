@@ -854,17 +854,14 @@ const ANNEXB_START_CODE: [u8; 4] = [0x00, 0x00, 0x00, 0x01];
 /// holes (A19 reorder window).
 const MARKER_FILL_WINDOW_US: u64 = 12_000;
 
-// Grace hold budget (µs) now comes from the runtime preset below; the
-// Balanced default keeps the original 40_000 (≈ one radio tail: TWCC median
-// tail 36–39 ms) so S5 RTX repair has time to land before the Damaged
-// resolve fallback.
+// Runtime repair-window preset (settings: RepairWindow::preset): 0 Off,
+// 1 Short (17 ms park) -- written at stream start and on a settings change,
+// read at damage time. The 40 ms Balanced (RTT-scaled) and 60 ms Patient
+// presets were removed 2026-12-14 (each park holds the whole queue: a
+// visible freeze on every damaged AU).
 pub(crate) static REPAIR_WINDOW_POLICY: std::sync::atomic::AtomicU8 =
-    std::sync::atomic::AtomicU8::new(2);
+    std::sync::atomic::AtomicU8::new(1);
 
-// Runtime repair-window preset (settings: RepairWindow): 0 Off, 1 Short,
-// 2 Balanced, 3 Patient — written at stream start, read at damage time.
-// The preset only sets the park budget today; early expiry on backlog,
-// a one-shot extension and a half-window NACK refresh are future work.
 pub(crate) struct RepairPolicy {
     pub(crate) base_us: u64,
 }
@@ -872,23 +869,7 @@ pub(crate) struct RepairPolicy {
 pub(crate) fn repair_policy() -> RepairPolicy {
     let base_us = match REPAIR_WINDOW_POLICY.load(std::sync::atomic::Ordering::Relaxed) {
         0 => 0,
-        1 => 17_000,
-        3 => 60_000,
-        // Stage 6 (2026-11-26): RTT-aware Balanced window. The only RTT signal
-        // this fork has is the netprobe value (`probe_rtt_ms_x10`, stored at
-        // stream start) -- TWCC is send-only and SRTCP is encrypted, so there
-        // is no per-packet RTT. `clamp(RTT + 20 ms, 40 ms, 100 ms)`: the 40 ms
-        // floor keeps the measured radio tail (TWCC median 36-39 ms) covered
-        // when RTT is small, and the 100 ms cap stops a bad probe from parking
-        // an AU long enough to become visible latency. Presets Off/Short/
-        // Patient stay fixed; only the Balanced default is RTT-scaled.
-        _ => {
-            let rtt_ms = METRICS.probe_rtt_ms_x10.load(std::sync::atomic::Ordering::Relaxed) / 10;
-            rtt_ms
-                .saturating_mul(1000)
-                .saturating_add(20_000)
-                .clamp(40_000, 100_000)
-        }
+        _ => 17_000,
     };
     RepairPolicy { base_us }
 }
@@ -2046,15 +2027,17 @@ fn test_event_stale_ts_packet_dropped_parity() {
         assert!(assembler.flush_due(14_001).is_none(), "park k");
         // Frame k+1 assembles holed (seq 4,5,7 marker ⇒ hole at 6).
         let p = [0x01, 0x00, 0x00];
-        let _ = assembler.push(4, 180000, false, &p, 20_000);
-        let _ = assembler.push(5, 180000, false, &p, 20_500);
-        assert!(assembler.push(7, 180000, true, &p, 21_000).is_none(), "k2 holed, waits");
+        // (Timeline sized for the 17 ms Short window: k parks at 14_001 and
+        // expires at 31_001; k2's boundary falls before that.)
+        let _ = assembler.push(4, 180000, false, &p, 15_000);
+        let _ = assembler.push(5, 180000, false, &p, 15_500);
+        assert!(assembler.push(7, 180000, true, &p, 16_000).is_none(), "k2 holed, waits");
         // k2's rule-2 boundary: slot busy ⇒ damaged resolve NOW (no park).
-        assert!(assembler.flush_due(34_001).is_none(), "k2 damaged, queued; parked gate holds");
+        assert!(assembler.flush_due(28_001).is_none(), "k2 damaged, queued; parked gate holds");
         assert_eq!(METRICS.grace_held.load(Ordering::Relaxed), held0 + 1, "k2 NOT parked");
         assert!(assembler.poll_outcome().is_none(), "gate: k still parked");
         // k expires ⇒ k damaged FIRST (older), then k2 damaged.
-        assert!(assembler.flush_due(54_002).is_none(), "k expiry queued");
+        assert!(assembler.flush_due(31_002).is_none(), "k expiry queued");
         match assembler.poll_outcome() {
             Some(AssemblyOutcome::Damaged(desc)) => assert_eq!(desc.rtp_ts, 90000, "k first"),
             other => panic!("expected k Damaged, got {other:?}"),
@@ -2094,8 +2077,9 @@ fn test_event_stale_ts_packet_dropped_parity() {
         assert!(assembler.push(0xFFEE, 90000, true, &cont2, 1500).is_none(), "parks at marker (leading loss)");
         assert!(assembler.grace_parked.is_some(), "parked via leading-loss door");
         assert_eq!(METRICS.grace_held.load(Ordering::Relaxed), held0 + 1);
-        // RTX brings the true start: fill ⇒ had_first_slice upgraded ⇒ Complete.
-        match assembler.push(0xFFEC, 90000, false, &start, 20_000).unwrap() {
+        // RTX brings the true start (within the 17 ms window): fill ⇒
+        // had_first_slice upgraded ⇒ Complete.
+        match assembler.push(0xFFEC, 90000, false, &start, 10_000).unwrap() {
             AssemblyOutcome::Complete(desc) => {
                 assert!(desc.had_first_slice, "v2.2: start packet upgraded had_first_slice");
                 assert_eq!(desc.packet_count, 3);
@@ -2166,8 +2150,8 @@ fn test_event_stale_ts_packet_dropped_parity() {
         );
         assert!(assembler.grace_parked.is_some());
         assert_eq!(METRICS.grace_filled.load(Ordering::Relaxed), filled0, "no premature fill count");
-        // Marker RTX lands ⇒ Complete.
-        match assembler.push(3, 90000, true, &cont, 40_000).unwrap() {
+        // Marker RTX lands (park deadline 20_000 + 17 ms) ⇒ Complete.
+        match assembler.push(3, 90000, true, &cont, 35_000).unwrap() {
             AssemblyOutcome::Complete(desc) => {
                 assert_eq!(desc.packet_count, 4);
                 assert_eq!(desc.rtp_ts, 90000);

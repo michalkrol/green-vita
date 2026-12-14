@@ -17,15 +17,6 @@ use std::sync::{Arc, Mutex};
 /// (the queue oscillates 0<->1 every frame), so retiring there starves the
 /// display; only a genuine burst (>= 2 already queued) is worth skipping.
 const RETIRE_DEPTH: usize = 2;
-/// Smooth profile keeps a deep bank by design (admission limit up to 13, i.e.
-/// ~+100-200 ms of intentional buffering). Retiring at `RETIRE_DEPTH` there
-/// would treat the bank itself as a burst and starve the display -- the
-/// 2026-11-26 "Smooth gives frame drops and freezes" report. Retire at the
-/// bank target (6): keep the intended 6-frame bank, retire beyond it. A
-/// threshold of 12 (the admission edge) disabled retire entirely, so the
-/// consumer could not drain and the queue backed up (queue_full 46/s, 52/s
-/// decoded in the 4e1cd3a Smooth session).
-const RETIRE_DEPTH_SMOOTH: usize = 6;
 use std::time::{Duration, Instant};
 use crate::pipeline::decode::{Admission, DecodeScheduler, SchedulerMode};
 
@@ -119,10 +110,6 @@ pub struct VideoDecodeWorker {
 /// submit path swaps it to grow the bank's admission boost (Step 5).
 pub(crate) static MICRO_JB_EVENTS: AtomicU64 = AtomicU64::new(0);
 
-/// Latency profile (item 15, settings → stream start + live settings
-/// changes): 0 = Fast (shallow bank, boost ≤2), 1 = Smooth (deep bank,
-/// boost ≤6 — bursts and damage-shed stalls absorbed; +100–200 ms floor).
-pub(crate) static LATENCY_PROFILE: AtomicU8 = AtomicU8::new(0);
 
 impl VideoDecodeWorker {
     pub fn spawn(config: DecoderConfig, direct_output: Arc<DirectVideoOutput>) -> Result<Self> {
@@ -210,16 +197,10 @@ impl VideoDecodeWorker {
         {
             self.last_source_duration_us.store(duration, Ordering::Relaxed);
         }
-        // Latency profile (item 15): Fast = shallow bank (boost ≤2, no extra
-        // limit — bursts shed or conceal; minimal floor); Smooth = deep bank
-        // (boost ≤6, +6 slots on the fps-derived limit ⇒ capacity 12 ≈ +200 ms
-        // — bursts and damage-shed stalls absorbed invisibly). Read per-submit
-        // ⇒ live-switchable from Settings. Accumulation-safe by construction:
-        // the admission limit is the hard bound on bank depth, and TWCC
-        // arrival stamps are taken pre-bank (console feedback undistorted).
-        let smooth = LATENCY_PROFILE.load(Ordering::Relaxed) == 1;
-        let boost_max = if smooth { 6 } else { 2 };
-        let jb_target: u64 = if smooth { 6 } else { 0 };
+        // Shallow bank: a burst event raises the admission limit by at most
+        // 2 slots (+33 ms worst case), decaying after JB_DECAY_MS. (The deep
+        // Smooth bank, boost 6, was removed 2026-12-14.)
+        let boost_max = 2;
         let now_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
@@ -243,9 +224,6 @@ impl VideoDecodeWorker {
         metrics::METRICS
             .jb_depth
             .store(self.access_units.len() as u64, Ordering::Relaxed);
-        metrics::METRICS
-            .jb_target
-            .store(jb_target, Ordering::Relaxed);
         // 0.5.23: an IDR decodes from nothing, so everything still queued
         // ahead of it is only delay -- skip it (generation bump; the worker
         // drops stale AUs without decoding or pacing) and never turn the IDR
@@ -541,18 +519,7 @@ fn run_decode_loop(
                 // in the bd8904d session), and a retired AU is one the display
                 // never gets -- 45 decoded/s instead of 60, seen as 10 fps
                 // freezes and jumps. Depth >= 2 only triggers on a real burst.
-                // Revision 4 (2026-11-26): the threshold is profile-aware. The
-                // Smooth profile deliberately holds a deep bank (admission limit
-                // up to 13), so a fixed depth of 2 retired the bank itself and
-                // starved the display -- the reported Smooth freezes. Fast keeps
-                // depth 2 (its queue genuinely oscillates 0<->1); Smooth retires
-                // only at the admission edge.
-                let retire_depth = if LATENCY_PROFILE.load(Ordering::Relaxed) == 1 {
-                    RETIRE_DEPTH_SMOOTH
-                } else {
-                    RETIRE_DEPTH
-                };
-                let retire = access_units.len() >= retire_depth;
+                let retire = access_units.len() >= RETIRE_DEPTH;
                 let scratch = if retire {
                     direct_output.lock_scratch_target()
                 } else {

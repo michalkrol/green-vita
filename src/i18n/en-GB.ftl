@@ -35,9 +35,7 @@ settings-debug-modes = Debug view: Off / FPS+Bitrate / Full (top-right overlay; 
 settings-latency-test = Latency test: blinking square + stopwatch; forces the UI pass (~1 ms).
 settings-help = Settings explained
 settings-bitrate = Video bitrate cap: 2500 / 5000 / unlimited. Higher = cleaner on a good link, more loss on a weak one.
-settings-latency-profile = Latency profile: Fast = lowest floor; Smooth = deeper bank that absorbs bursts (adds latency).
-settings-damage-policy = Damage policy: Low latency decodes through damage; Balanced/Quality request a keyframe sooner (fewer artefacts, more IDRs).
-settings-repair-window = Repair window: Off = no repair hold, no freeze; Short = ~1 frame; Balanced/Patient hold the queue and can freeze for 300-500 ms.
+settings-repair-window = Repair window: Short (default) holds a damaged frame ~17 ms for its retransmission, fewer artefacts; Off = no hold.
 settings-ps-button-capture-sub = Tap = Xbox guide · Hold = Vita menu (experimental)
 action-back = Back
 
