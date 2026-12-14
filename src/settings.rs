@@ -157,9 +157,6 @@ impl TwccFeedback {
     }
 }
 
-/// number of remembered bypass IPs
-pub const REGION_BYPASS_HISTORY_LIMIT: usize = 5;
-
 /// returns `None` for anything that is not a valid IPv4/IPv6 address.
 pub fn parse_region_bypass_ip(input: &str) -> Option<String> {
     input
@@ -229,14 +226,15 @@ pub struct Settings {
     /// Capture the PS button while streaming (tap = Xbox guide, hold =
     /// Vita menu passthrough); experimental.
     pub ps_button_capture: bool,
-    /// xCloud region-restriction bypass: when set,
-    /// the GSSV cloud login carries this public IP as `X-Forwarded-For`, so xCloud
-    /// treats the account as if it were in that IP's country. `None` = off (default);
-    /// opt-in only, because it spoofs the account's location.
+    /// Hidden (settings.json only since 2026-12-14; README "Advanced
+    /// settings"): xCloud region-restriction bypass. When set to a public
+    /// IPv4/IPv6 address of a supported country, the two xCloud logins
+    /// (xgpuweb, xgpuwebf2p -- never xhome) carry it as `X-Forwarded-For`, so
+    /// xCloud hands out a region as if the account were there. Read at
+    /// sign-in (app start). `None` = off (default); invalid values are
+    /// ignored. Same risks as a VPN, including Microsoft's terms of use.
+    /// (The old `region_bypass_history` key is ignored.)
     pub region_bypass_ip: Option<String>,
-    /// Bypass IPs that produced a working xCloud sign-in, most recent first,
-    /// capped at [`REGION_BYPASS_HISTORY_LIMIT`].
-    pub region_bypass_history: Vec<String>,
     pub game_profiles: HashMap<String, GameProfile>,
 }
 
@@ -279,7 +277,6 @@ impl Default for Settings {
             dev_tools: false,
             ps_button_capture: false,
             region_bypass_ip: None,
-            region_bypass_history: Vec::new(),
             game_profiles: HashMap::new(),
         }
     }
@@ -296,40 +293,6 @@ impl Settings {
         self.region_bypass_ip
             .as_deref()
             .and_then(parse_region_bypass_ip)
-    }
-
-    /// Cycle order is `[Off, active, …history]`. The active slot uses
-    /// [`Self::active_region_bypass_ip`] (validated), so a hand-edited invalid
-    /// `region_bypass_ip` never enters the choices and the row label always
-    /// reflects what sign-in will actually do.
-    pub fn region_bypass_choices(&self) -> Vec<Option<String>> {
-        let mut choices = vec![None];
-        for ip in self
-            .active_region_bypass_ip()
-            .iter()
-            .chain(&self.region_bypass_history)
-        {
-            if !choices.iter().any(|c| c.as_deref() == Some(ip.as_str())) {
-                choices.push(Some(ip.clone()));
-            }
-        }
-        choices
-    }
-
-    pub fn next_region_bypass_choice(&self) -> Option<String> {
-        let choices = self.region_bypass_choices();
-        let index = choices
-            .iter()
-            .position(|c| *c == self.active_region_bypass_ip())
-            .unwrap_or(0);
-        choices[(index + 1) % choices.len()].clone()
-    }
-
-    pub fn remember_region_bypass_ip(&mut self, ip: &str) {
-        self.region_bypass_history.retain(|known| known != ip);
-        self.region_bypass_history.insert(0, ip.to_owned());
-        self.region_bypass_history
-            .truncate(REGION_BYPASS_HISTORY_LIMIT);
     }
 
     pub fn game_profile(&self, title_id: &str) -> Option<&GameProfile> {
@@ -405,39 +368,6 @@ mod region_bypass_tests {
     }
 
     #[test]
-    fn cycles_off_active_then_history() {
-        let mut settings = Settings::default();
-        assert_eq!(settings.next_region_bypass_choice(), None);
-
-        settings.region_bypass_history = vec!["1.1.1.1".into(), "2.2.2.2".into()];
-        settings.region_bypass_ip = Some("2.2.2.2".into());
-        // active IP already in history: no duplicate choice.
-        assert_eq!(settings.region_bypass_choices().len(), 3);
-        assert_eq!(settings.next_region_bypass_choice().as_deref(), Some("1.1.1.1"));
-
-        settings.region_bypass_ip = Some("1.1.1.1".into());
-        // cycle order is [Off, active, …history]: from the first IP the next is the second
-        assert_eq!(
-            settings.next_region_bypass_choice().as_deref(),
-            Some("2.2.2.2")
-        );
-        settings.region_bypass_ip = None;
-        assert_eq!(settings.next_region_bypass_choice().as_deref(), Some("1.1.1.1"));
-    }
-
-    #[test]
-    fn history_is_most_recent_first_and_capped() {
-        let mut settings = Settings::default();
-        for i in 0..7 {
-            settings.remember_region_bypass_ip(&format!("10.0.0.{i}"));
-        }
-        settings.remember_region_bypass_ip("10.0.0.4");
-        assert_eq!(settings.region_bypass_history.len(), REGION_BYPASS_HISTORY_LIMIT);
-        assert_eq!(settings.region_bypass_history[0], "10.0.0.4");
-        assert_eq!(settings.region_bypass_history[1], "10.0.0.6");
-    }
-
-    #[test]
     fn settings_from_older_builds_still_load() {
         // Removed options must not make the whole file fall back to defaults
         // (that would drop the console IP and every other choice).
@@ -451,7 +381,7 @@ mod region_bypass_tests {
 
     #[test]
     fn removed_profile_keys_are_ignored() {
-        let old = r#"{"video_h264_profile":"Baseline","color_profile":"Rgb565","manual_twcc_60ms":true,"home_console_ip":"192.168.0.10"}"#;
+        let old = r#"{"video_h264_profile":"Baseline","color_profile":"Rgb565","manual_twcc_60ms":true,"region_bypass_history":["1.1.1.1"],"home_console_ip":"192.168.0.10"}"#;
         let settings: Settings = serde_json::from_str(old).expect("old settings parse");
         assert_eq!(settings.home_console_ip.as_deref(), Some("192.168.0.10"));
         assert_eq!(settings.twcc_feedback, TwccFeedback::Auto);
