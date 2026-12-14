@@ -637,6 +637,9 @@ fn decode_queued_access_unit(
     }
 
     // Measure the hardware call and contain an unexpected decoder panic inside its worker.
+    if let Some(d) = decoder.as_mut() {
+        d.set_next_origin(access_unit.queued_at);
+    }
     let decode_started_at = Instant::now();
     let mut decode_result = decode_caught(decoder, &access_unit.data, direct_target.target);
     if report.drained == Some(drain::MODE_RESTART) && !matches!(decode_result, Ok(Ok(_))) {
@@ -701,6 +704,13 @@ fn decode_queued_access_unit(
                 metrics::METRICS
                     .pipeline_age_max_us
                     .fetch_max(pipeline_age_us, Ordering::Relaxed);
+                // 0.5.45: received -> on screen for the picture actually
+                // shown (its own AU's origin, decoder-held time included).
+                if let Some(origin) = decoder.as_ref().and_then(|d| d.last_output_origin()) {
+                    let shown_age_us = origin.elapsed().as_micros() as u64;
+                    metrics::METRICS.shown_age_us.store(shown_age_us, Ordering::Relaxed);
+                    metrics::METRICS.shown_age_max_us.fetch_max(shown_age_us, Ordering::Relaxed);
+                }
                 publish_result(
                     latest_result,
                     result_ready,

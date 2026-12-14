@@ -60,6 +60,14 @@ const MIN_EXCESS: u32 = 2;
 /// The smallest hold seen on device: the 720p level-3.2 DPB (5 frames).
 const MIN_FLOOR: u32 = 5;
 
+/// 0.5.45: set when the decoder accepted a low-delay mode. Its hold is then
+/// 1-2 pictures, so the floor may be measured that low instead of 5.
+pub(crate) static LOW_DELAY_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+fn min_floor() -> u32 {
+    if LOW_DELAY_ACTIVE.load(Ordering::Relaxed) { 1 } else { MIN_FLOOR }
+}
+
 /// Decides when the decoder is drained. Pure state machine; the decode thread
 /// feeds it what each decode call did.
 #[derive(Debug)]
@@ -137,7 +145,7 @@ impl DrainPolicy {
         // below MIN_FLOOR or below the highest measured this session; a
         // false 4 used to trigger pointless +1 drains.
         let measured = self.depth();
-        self.floor = measured.max(MIN_FLOOR).max(self.floor_max);
+        self.floor = measured.max(min_floor()).max(self.floor_max);
         self.floor_max = self.floor;
         if measured < self.floor {
             let floor = self.floor;

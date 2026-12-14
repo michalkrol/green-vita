@@ -178,6 +178,10 @@ video_metrics! {
     counter early_nacks: AtomicU64 => u64 = 0;
     /// 0.5.30: adaptive repair window's current park budget (gauge).
     gauge repair_budget_us: AtomicU64 => u64 = 0;
+    /// 0.5.45: received -> on screen of the shown picture (last value in the second).
+    counter shown_age_us: AtomicU64 => u64 = 0;
+    /// 0.5.45: max of `shown_age_us` in the second.
+    counter shown_age_max_us: AtomicU64 => u64 = 0;
 }
 
 pub(crate) static METRICS_CSV_LOG: LazyLock<Mutex<Option<crate::streaming::video::metrics_log::MetricsCsvLog>>> =
