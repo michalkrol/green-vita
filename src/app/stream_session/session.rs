@@ -1,5 +1,4 @@
 use crate::api::streaming::{PlaybackBackend, PlaybackBackendEvent};
-use crate::settings::{ColorProfile, H264Profile};
 use crate::settings::Settings;
 use crate::streaming::input::{GamepadFrame, PointerEvent};
 use crate::streaming::video::{DecodedFrame, DirectVideoOutput};
@@ -72,15 +71,11 @@ impl StreamingSession {
         return_selected: usize,
         request_60fps: bool,
         video_bitrate_kbps: u32,
-        video_h264_profile: H264Profile,
-        color_profile: ColorProfile,
     ) -> Result<Self> {
         let backend = PlaybackBackend::start_xbox(
             stream,
             request_60fps,
             video_bitrate_kbps,
-            video_h264_profile,
-            color_profile,
         )?;
         let return_target = match kind {
             StreamKind::Cloud => StreamReturnTarget::Titles(return_selected),

@@ -1,7 +1,6 @@
 //! PS Vita hardware H.264 decoder (`sceVideodec`/`sceAvcdec`).
 use super::memory::{CdramBlock, release_reserved_decoder_cdram};
 use super::{DecoderConfig, VideoTextureTarget};
-use crate::settings::ColorProfile;
 use anyhow::{Result, bail};
 use std::os::raw::c_void;
 use vitasdk_sys::*;
@@ -18,11 +17,8 @@ pub enum DecodeStatus {
 // The idea of reducing the reference frames came from MattKC on his Vanilla project
 // Make sure to check it out, good content :)
 const AVCDEC_NUM_REF_FRAMES: u32 = 1;
-// AVCDEC and SDL's Vita GXM renderer both support RGB565 natively. At 960x544 this halves the
-// decoder-to-texture traffic from roughly 2 MiB to 1 MiB per frame, which matters at 60 FPS.
-// RGBA8888 (ColorProfile::Rgba8888) is the optional quality mode: true 8-bit channels, no
-// RGB565 dark-scene banding, at the cost of doubled per-frame decode output bandwidth.
-const RGB565_BYTES_PER_PIXEL: u32 = 2;
+// Output is always RGBA8888: the direct-present framebuffer is A8B8G8R8, and
+// RGB565 showed dark-scene banding (the RGB565 option was removed 2026-12-14).
 const RGBA8888_BYTES_PER_PIXEL: u32 = 4;
 
 struct AvcdecLibrary {
@@ -122,13 +118,8 @@ pub struct HwVideoDecoder {
 
 impl HwVideoDecoder {
     pub fn new(config: DecoderConfig) -> Result<Self> {
-        let (pixel_format, bytes_per_pixel) = match config.color_profile {
-            ColorProfile::Rgb565 => (SCE_AVCDEC_PIXELFORMAT_RGBA565 as u32, RGB565_BYTES_PER_PIXEL),
-            ColorProfile::Rgba8888 => (
-                SCE_AVCDEC_PIXELFORMAT_RGBA8888 as u32,
-                RGBA8888_BYTES_PER_PIXEL,
-            ),
-        };
+        let (pixel_format, bytes_per_pixel) =
+            (SCE_AVCDEC_PIXELFORMAT_RGBA8888 as u32, RGBA8888_BYTES_PER_PIXEL);
         unsafe {
             let library = AvcdecLibrary::initialize(config.decode_width, config.decode_height)?;
 

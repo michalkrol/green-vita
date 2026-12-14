@@ -12,21 +12,18 @@ use anyhow::Result;
 use rtc::peer_connection::sdp::RTCSessionDescription;
 
 use crate::api::streaming::rtc::peer::FeedbackPeer as RTCPeerConnection;
-use crate::settings::{ColorProfile, H264Profile};
 
 struct XboxRtcWorkerProvider {
     stream: Stream,
     video_fps: u32,
     video_bitrate_kbps: u32,
-    video_h264_profile: H264Profile,
-    color_profile: ColorProfile,
 }
 
 impl RtcWorkerProvider for XboxRtcWorkerProvider {
     type Protocol = XboxRtcProtocol;
 
     fn create_peer(&self) -> Result<(RTCPeerConnection, Self::Protocol)> {
-        peer::create(self.video_fps, self.video_h264_profile)
+        peer::create(self.video_fps)
     }
 
     fn session_config(&self) -> RtcSessionConfig {
@@ -40,7 +37,6 @@ impl RtcWorkerProvider for XboxRtcWorkerProvider {
                 decode_height: STREAM_HEIGHT,
                 output_width: HW_OUTPUT_WIDTH,
                 output_height: HW_OUTPUT_HEIGHT,
-                color_profile: self.color_profile,
             },
         }
     }
@@ -84,8 +80,6 @@ pub(crate) fn spawn(
     stream: Stream,
     request_60fps: bool,
     video_bitrate_kbps: u32,
-    video_h264_profile: H264Profile,
-    color_profile: ColorProfile,
 ) -> Result<RtcWorker> {
     let video_fps = if request_60fps {
         UNLOCKED_VIDEO_FPS
@@ -96,7 +90,5 @@ pub(crate) fn spawn(
         stream,
         video_fps,
         video_bitrate_kbps,
-        video_h264_profile,
-        color_profile,
     })
 }

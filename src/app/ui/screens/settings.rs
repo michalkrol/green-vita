@@ -4,7 +4,7 @@ use crate::app::ui::header::show_header_row;
 use crate::app::ui::theme::Theme;
 use crate::app::ui::widgets::smooth_scroll_area;
 use crate::i18n::{I18n, arg_string};
-use crate::settings::{ColorProfile, H264Profile, StreamDebugMode, parse_region_bypass_ip};
+use crate::settings::{StreamDebugMode, parse_region_bypass_ip};
 use crate::{App, AppCommand, AppState, Locale};
 use anyhow::Result;
 use fluent_bundle::FluentArgs;
@@ -25,9 +25,7 @@ pub enum Command {
     SetFrontTouchAuxiliaryButtons { title_id: String, enabled: bool },
     SetStreamDebugMode(StreamDebugMode),
     SetVideoBitrateCap(u32),
-    SetVideoH264Profile(H264Profile),
     SetRepairWindow(crate::settings::RepairWindow),
-    SetColorProfile(crate::settings::ColorProfile),
     SetDirectPresent(bool),
     SetLatencyTestMode(bool),
     SetPsButtonCapture(bool),
@@ -45,9 +43,7 @@ enum SettingsRow {
     SwapShouldersTriggers(bool),
     StreamDebug(StreamDebugMode),
     VideoBitrateCap(u32),
-    VideoH264Profile(H264Profile),
     RepairWindow(crate::settings::RepairWindow),
-    ColorProfile(crate::settings::ColorProfile),
     DirectPresent(bool),
     LatencyTest(bool),
     PsButtonCapture(bool),
@@ -100,8 +96,6 @@ fn settings_rows(app: &App) -> Vec<SettingsRow> {
     }
     rows.push(SettingsRow::PsButtonCapture(app.settings.ps_button_capture));
     rows.push(SettingsRow::VideoBitrateCap(app.settings.video_bitrate_kbps));
-    rows.push(SettingsRow::VideoH264Profile(app.settings.video_h264_profile));
-    rows.push(SettingsRow::ColorProfile(app.settings.color_profile));
     rows.push(SettingsRow::RepairWindow(app.settings.repair_window));
     rows.push(SettingsRow::DirectPresent(app.settings.direct_present));
     rows.push(SettingsRow::StreamDebug(app.settings.stream_debug_mode));
@@ -314,45 +308,6 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
                 ui.add_space(14.0);
                 ui.separator();
                 {
-                    let label = format!("H264 profile: {}", match app.settings.video_h264_profile {
-                        H264Profile::Baseline => "Baseline",
-                        H264Profile::Main => "Main",
-                    });
-                    if focus_row(ui, selected_index == row_index, &label) {
-                        let next = match app.settings.video_h264_profile {
-                            H264Profile::Baseline => H264Profile::Main,
-                            H264Profile::Main => H264Profile::Baseline,
-                        };
-                        commands.push(Command::SetVideoH264Profile(next).into());
-                    }
-                }
-                row_index += 1;
-
-                ui.add_space(14.0);
-                ui.separator();
-                {
-                    let mut args = FluentArgs::new();
-                    args.set(
-                        "mode",
-                        arg_string(match app.settings.color_profile {
-                            ColorProfile::Rgb565 => "RGB565",
-                            ColorProfile::Rgba8888 => "RGBA8888",
-                        }),
-                    );
-                    let label = i18n.text_with("settings-color-profile", args);
-                    if focus_row(ui, selected_index == row_index, label) {
-                        let next = match app.settings.color_profile {
-                            ColorProfile::Rgb565 => ColorProfile::Rgba8888,
-                            ColorProfile::Rgba8888 => ColorProfile::Rgb565,
-                        };
-                        commands.push(Command::SetColorProfile(next).into());
-                    }
-                }
-                row_index += 1;
-
-                ui.add_space(14.0);
-                ui.separator();
-                {
                     let label = format!(
                         "Repair window: {}",
                         match app.settings.repair_window {
@@ -482,7 +437,6 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
                     "settings-swap-shoulders-triggers",
                     "settings-ps-button-capture-sub",
                     "settings-bitrate",
-                    "settings-color-profile",
                     "settings-direct-present-sub",
                     "settings-repair-window",
                     "settings-debug-modes",
@@ -707,13 +661,6 @@ impl App {
                     next_bitrate_preset(*current),
                 ));
             }
-            SettingsRow::VideoH264Profile(profile) => {
-                let next = match profile {
-                    H264Profile::Baseline => H264Profile::Main,
-                    H264Profile::Main => H264Profile::Baseline,
-                };
-                return self.handle_settings_command(Command::SetVideoH264Profile(next));
-            }
             SettingsRow::RepairWindow(policy) => {
                 let next = match policy {
                     crate::settings::RepairWindow::Off => {
@@ -724,13 +671,6 @@ impl App {
                     }
                 };
                 return self.handle_settings_command(Command::SetRepairWindow(next));
-            }
-            SettingsRow::ColorProfile(profile) => {
-                let next = match profile {
-                    ColorProfile::Rgb565 => ColorProfile::Rgba8888,
-                    ColorProfile::Rgba8888 => ColorProfile::Rgb565,
-                };
-                return self.handle_settings_command(Command::SetColorProfile(next));
             }
             SettingsRow::DirectPresent(enabled) => {
                 return self.handle_settings_command(Command::SetDirectPresent(!enabled));
@@ -852,10 +792,6 @@ impl App {
                 };
                 self.settings.save();
             }
-            Command::SetVideoH264Profile(profile) => {
-                self.settings.video_h264_profile = profile;
-                self.settings.save();
-            }
             Command::SetRepairWindow(policy) => {
                 self.settings.repair_window = policy;
                 self.settings.save();
@@ -868,12 +804,6 @@ impl App {
                 self.settings.save();
                 // Applies at the next stream start (connection.rs stores
                 // DIRECT_MODE per session).
-            }
-            Command::SetColorProfile(profile) => {
-                // No live store: the decoder output format is fixed at decoder
-                // construction, so this applies at the next stream start.
-                self.settings.color_profile = profile;
-                self.settings.save();
             }
             Command::SetPsButtonCapture(enabled) => {
                 self.settings.ps_button_capture = enabled;

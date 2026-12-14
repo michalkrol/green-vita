@@ -95,13 +95,6 @@ impl Locale {
     }
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum H264Profile {
-    #[default]
-    Main,
-    Baseline,
-}
-
 /// Mini debug mode: bitrate/bandwidth + displayed FPS only, white text on semi-transparent dark rectangle, TOP-RIGHT corner.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StreamDebugMode {
@@ -146,24 +139,6 @@ impl RepairWindow {
     }
 }
 
-/// Hardware decoder output color profile. RGB565 (default) halves the
-/// decoder-to-texture CDRAM traffic vs RGBA8888; RGBA8888 (TODO item 3) is the
-/// optional quality mode that eliminates RGB565 dark-scene banding ("reads as
-/// blockiness") at the cost of doubled per-frame decode output bandwidth
-/// (LATENCY-FINDINGS-2026-10-23). Applies at the next stream start — the
-/// decoder output format is fixed at decoder construction. NOTE: this changes
-/// nothing on the wire — the H.264 bitstream (and thus Wi-Fi throughput) is
-/// identical; only local memory traffic differs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub enum ColorProfile {
-    /// Hardware RGB565 direct decode (half the decode→texture bandwidth).
-    Rgb565,
-    /// Hardware RGBA8888 direct decode — true 8-bit channels, no banding.
-    /// Default: required for direct present (the framebuffer is A8B8G8R8).
-    #[default]
-    Rgba8888,
-}
-
 /// number of remembered bypass IPs
 pub const REGION_BYPASS_HISTORY_LIMIT: usize = 5;
 
@@ -193,10 +168,6 @@ pub struct Settings {
     /// candidates target this address directly instead of the Teredo-decoded WAN endpoint,
     /// bypassing router NAT hairpin (which can be slow/lossy and cause growing video lag).
     pub home_console_ip: Option<String>,
-    /// H264 profile offered to the console in the SDP. Baseline is universally supported
-    /// by the Vita's HW decoder. Main and High may produce artifacts or fail entirely
-    /// depending on tile/bitstream compatibility.
-    pub video_h264_profile: H264Profile,
     /// Repair-window policy: how long a damaged AU may be held for RTX repair
     /// before resolving Damaged (PLI + decode-through concealment). See RepairWindow.
     pub repair_window: RepairWindow,
@@ -221,12 +192,10 @@ pub struct Settings {
     pub burst_queue: u8,
     /// 2b: direct present (own CDRAM buffers + SetFrameBuf IMMEDIATE). Default
     /// on. Turn OFF to use the SDL path so the debug HUD / latency square are
-    /// visible -- that adds one frame of display latency.
+    /// visible -- that adds one frame of display latency. (The old
+    /// `video_h264_profile` / `color_profile` keys are ignored since
+    /// 2026-12-14: Main/High is negotiated automatically, output is RGBA8888.)
     pub direct_present: bool,
-    /// Hardware decoder output color profile (ColorProfile). Rgb565 default;
-    /// Rgba8888 kills 565 dark-scene banding at +memory-bandwidth cost
-    /// (TODO item 3). Takes effect on the next stream start.
-    pub color_profile: ColorProfile,
     /// Swap L1/L2 with R1/R2 (shoulders and triggers) for every title, not just
     /// titles with the per-game toggle enabled.
     pub swap_shoulders_and_triggers: bool,
@@ -275,13 +244,11 @@ impl Default for Settings {
             stream_debug_mode: StreamDebugMode::default(),
             home_console_ip: None,
             video_bitrate_kbps: 15_000,
-            video_h264_profile: H264Profile::default(),
             repair_window: RepairWindow::default(),
             manual_twcc_60ms: false,
             probe_button: 0,
             decoder_drain: 1,
             burst_queue: 0,
-            color_profile: ColorProfile::default(),
             direct_present: true,
             swap_shoulders_and_triggers: false,
             latency_test_mode: false,
@@ -449,5 +416,12 @@ mod region_bypass_tests {
         assert_eq!(settings.home_console_ip.as_deref(), Some("192.168.0.10"));
         let balanced: Settings = serde_json::from_str(r#"{"repair_window":"Balanced"}"#).unwrap();
         assert_eq!(balanced.repair_window, RepairWindow::Short);
+    }
+
+    #[test]
+    fn removed_profile_keys_are_ignored() {
+        let old = r#"{"video_h264_profile":"Baseline","color_profile":"Rgb565","home_console_ip":"192.168.0.10"}"#;
+        let settings: Settings = serde_json::from_str(old).expect("old settings parse");
+        assert_eq!(settings.home_console_ip.as_deref(), Some("192.168.0.10"));
     }
 }

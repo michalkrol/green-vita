@@ -5,7 +5,6 @@ use crate::api_xbox::streaming::control::channel::{
 };
 use crate::api_xbox::streaming::rtc::protocol::{ChannelIds, XboxRtcProtocol};
 use crate::api_xbox::streaming::rtc::{AUDIO_PAYLOAD_TYPE, STUN_SERVER};
-use crate::settings::H264Profile;
 use anyhow::{Context, Result};
 use rtc::peer_connection::configuration::media_engine::{
     MIME_TYPE_H264, MIME_TYPE_OPUS, MIME_TYPE_RTX, MediaEngine,
@@ -32,9 +31,9 @@ pub(super) const ABS_SEND_TIME_URI: &str =
 pub(super) const VIDEO_TIMING_URI: &str =
     "http://www.webrtc.org/experiments/rtp-hdrext/video-timing";
 
-pub(super) fn create(video_fps: u32, video_h264_profile: H264Profile) -> Result<(RTCPeerConnection, XboxRtcProtocol)> {
+pub(super) fn create(video_fps: u32) -> Result<(RTCPeerConnection, XboxRtcProtocol)> {
     let mut media_engine = MediaEngine::default();
-    register_vita_codecs(&mut media_engine, video_fps, video_h264_profile).context("failed to register Vita codecs")?;
+    register_vita_codecs(&mut media_engine, video_fps).context("failed to register Vita codecs")?;
 
     let (peer_connection, ids) = peer::create(
         media_engine,
@@ -65,7 +64,7 @@ pub(super) fn create(video_fps: u32, video_h264_profile: H264Profile) -> Result<
     ))
 }
 
-fn register_vita_codecs(media_engine: &mut MediaEngine, video_fps: u32, video_h264_profile: H264Profile) -> Result<()> {
+fn register_vita_codecs(media_engine: &mut MediaEngine, video_fps: u32) -> Result<()> {
     // Offer: H264 video + Opus audio; feedback = goog-remb, ccm fir, generic
     // nack + nack pli, transport-cc; one RTX pair (2a + S5a, 2026-10-31).
     // ARCHAEOLOGY (git -S + upstream, 2026-10-31): 03872f5's original note
@@ -105,7 +104,7 @@ fn register_vita_codecs(media_engine: &mut MediaEngine, video_fps: u32, video_h2
                 channels: 0,
                 sdp_fmtp_line: format!(
                     "level-asymmetry-allowed=0;packetization-mode=1;profile-level-id={}",
-                    h264_profile_level_id(video_fps, video_h264_profile)
+                    main_profile_level_id(video_fps)
                 ),
                 rtcp_feedback: vec![
                     RTCPFeedback { typ: "goog-remb".to_owned(), parameter: "".to_owned() },
@@ -152,27 +151,21 @@ fn register_vita_codecs(media_engine: &mut MediaEngine, video_fps: u32, video_h2
     Ok(())
 }
 
-fn h264_profile_level_id(video_fps: u32, video_h264_profile: H264Profile) -> &'static str {
-    let level_32 = video_fps > 30;
-    match (video_h264_profile, level_32) {
-        (H264Profile::Baseline, false) => "42e01f",
-        (H264Profile::Baseline, true) => "42e020",
-        (H264Profile::Main, false) => "4de01f",
-        (H264Profile::Main, true) => "4de020",
-    }
+/// Main profile, level 3.1 (30 fps) or 3.2 (60 fps). The Baseline option was
+/// removed 2026-12-14: Main is always accepted by the console and compresses
+/// ~10-15 % better.
+fn main_profile_level_id(video_fps: u32) -> &'static str {
+    if video_fps > 30 { "4de020" } else { "4de01f" }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::h264_profile_level_id;
-    use crate::settings::H264Profile;
+    use super::main_profile_level_id;
 
     #[test]
     fn selects_profile_level_id() {
-        assert_eq!(h264_profile_level_id(30, H264Profile::Baseline), "42e01f");
-        assert_eq!(h264_profile_level_id(60, H264Profile::Baseline), "42e020");
-        assert_eq!(h264_profile_level_id(30, H264Profile::Main), "4de01f");
-        assert_eq!(h264_profile_level_id(60, H264Profile::Main), "4de020");
+        assert_eq!(main_profile_level_id(30), "4de01f");
+        assert_eq!(main_profile_level_id(60), "4de020");
     }
 
     #[test]
@@ -188,6 +181,6 @@ mod tests {
         // (the 2a handshake method): a=rtcp-fb:102 nack,
         // a=rtpmap:112 video/rtx, a=fmtp:112 apt=102 + console echo.
         let mut engine = MediaEngine::default();
-        register_vita_codecs(&mut engine, 60, H264Profile::Baseline).unwrap();
+        register_vita_codecs(&mut engine, 60).unwrap();
     }
 }

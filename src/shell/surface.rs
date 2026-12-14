@@ -1,5 +1,4 @@
 use crate::app::StreamingSession;
-use crate::settings::ColorProfile;
 use crate::shell::egui_painter::SdlEguiPainter;
 use crate::streaming::video::{
     DirectVideoOutput, NUM_DISPLAY_TEXTURES, NUM_TEXTURES, VideoTextureTarget,
@@ -159,13 +158,9 @@ impl VitaSurface {
         self.detach_direct_video_output();
         let (width, height) = (output.width, output.height);
         // 2b: direct mode -- our own CDRAM buffers as the decode targets
-        // (2 display + 1 scratch). RGBA8888 only: the display's second
-        // accepted format (0x50000000) is NOT B5G6R5 on this firmware --
-        // RGB565 direct produced a black screen with a healthy 60/60 pipeline
-        // (decoded=60, presented=60), so RGB565 falls back to the SDL path.
-        if crate::shell::direct_present::DIRECT_MODE.load(Ordering::Relaxed)
-            && output.color_profile == ColorProfile::Rgba8888
-        {
+        // (display buffers + 1 scratch), RGBA8888 (the display's other
+        // accepted format, 0x50000000, is NOT B5G6R5 on this firmware).
+        if crate::shell::direct_present::DIRECT_MODE.load(Ordering::Relaxed) {
             let (bpp, fmt) = (4u32, 0u32);
             let cap = width.saturating_mul(bpp).saturating_mul(height);
             let pitch = width * bpp;
@@ -191,15 +186,10 @@ impl VitaSurface {
             self.last_frame_id = 0;
             return Ok(());
         }
-        // Match the hardware decoder's output format (ColorProfile). SCE pixel-format
-        // naming puts the red channel in the lowest byte/bits (the working RGB565 path
-        // is the same convention: SCE "RGBA565" pairs with SDL BGR565), so SCE
-        // RGBA8888 = u32 0xAABBGGRR = memory bytes R,G,B,A = SDL ABGR8888. If colors
-        // come out swapped on device, flip this to PixelFormatEnum::RGBA8888.
-        let format = match output.color_profile {
-            ColorProfile::Rgb565 => PixelFormatEnum::BGR565,
-            ColorProfile::Rgba8888 => PixelFormatEnum::ABGR8888,
-        };
+        // Match the hardware decoder's output format. SCE pixel-format naming
+        // puts the red channel in the lowest byte, so SCE RGBA8888 = u32
+        // 0xAABBGGRR = memory bytes R,G,B,A = SDL ABGR8888.
+        let format = PixelFormatEnum::ABGR8888;
         let create_texture = || {
             self.canvas
                 .create_texture_streaming(format, width, height)
