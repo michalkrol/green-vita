@@ -174,6 +174,8 @@ video_metrics! {
     counter overflow_freezes: AtomicU64 => u64 = 0;
     /// 0.5.23: keyframe requests sent during a freeze that the storm cooldown would have held back.
     counter kf_urgent: AtomicU64 => u64 = 0;
+    /// 0.5.39: AUs whose holes were NACKed before their marker.
+    counter early_nacks: AtomicU64 => u64 = 0;
     /// 0.5.30: adaptive repair window's current park budget (gauge).
     gauge repair_budget_us: AtomicU64 => u64 = 0;
 }

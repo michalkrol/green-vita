@@ -236,7 +236,10 @@ impl AccessUnitAssembler {
                         let mut au = au;
                         if markerless_tail {
                             au.nack_reported = true;
-                            let ranges = compute_missing_ranges(&au.payloads);
+                            let ranges = not_yet_nacked(
+                                compute_missing_ranges(&au.payloads),
+                                &au.early_nacked,
+                            );
                             if !ranges.is_empty() {
                                 self.pending_nacks.extend(ranges);
                             }
@@ -318,6 +321,8 @@ impl AccessUnitAssembler {
                 holes: 0,
                 packet_count: 1,
                 nack_reported: false,
+                hole_since_us: None,
+                early_nacked: Vec::new(),
             });
             true // flag that we started a new AU
         } else {
@@ -357,11 +362,17 @@ impl AccessUnitAssembler {
                     au.is_idr = true;
                 }
                 au.nal_ref_idc = au.nal_ref_idc.max(fu_header.map_or_else(|| nal_header.nal_ref_idc, |fh| fh.nal_ref_idc));
-                // S5b-2: emission is MARKER-ONLY (see the marker branch) —
-                // mid-AU holes are usually still in-flight originals (first
-                // session: 7.9 NACK/s fired vs only 0.11 resolved-hole AUs/s
-                // = 70x waste). A hole still present at the marker had a
-                // full frame time to arrive = true loss.
+                // S5b-2: mid-AU holes are usually still in-flight originals
+                // (first session, NACK at every gap: 7.9 NACK/s fired vs only
+                // 0.11 resolved-hole AUs/s = 70x waste). 0.5.39: a hole is
+                // NACKed before the marker only once it has lasted
+                // `EARLY_NACK_US` (reorders on the Vita's Wi-Fi arrive within
+                // ~3 ms), see `early_nack_due`; otherwise at the marker.
+                if compute_holes(&au.payloads) > 0 {
+                    au.hole_since_us.get_or_insert(arrival_us);
+                } else {
+                    au.hole_since_us = None;
+                }
             }
 
             false // flag that we continued existing AU
@@ -391,7 +402,8 @@ impl AccessUnitAssembler {
                 let au = self.current_au.as_mut().expect("AU open during push");
                 if !au.nack_reported {
                     au.nack_reported = true;
-                    let ranges = compute_missing_ranges(&au.payloads);
+                    let ranges =
+                        not_yet_nacked(compute_missing_ranges(&au.payloads), &au.early_nacked);
                     if !ranges.is_empty() {
                         self.pending_nacks.extend(ranges);
                     }
@@ -577,6 +589,7 @@ impl AccessUnitAssembler {
         // Grace v2: a parked AU past its deadline resolves damaged (existing
         // path) to the queue FRONT before anything else this tick.
         self.grace_expire_if_due(now_us);
+        self.early_nack_due(now_us);
 
         // Rule 2 (§11, amended 2026-10-30): a timer NEVER produces Complete.
         // Marker + holes gets ≤12 ms of fill (A19) and then resolves
@@ -640,6 +653,34 @@ impl AccessUnitAssembler {
             return None;
         }
         self.resolved_queue.pop_front()
+    }
+
+    /// 0.5.39: NACK the holes of the open AU before its marker once a hole
+    /// has lasted `EARLY_NACK_US`. A large frame can take 20 ms or more to
+    /// arrive (frame spread p90 6.5 ms, p99 ~100 ms in the Chrome capture);
+    /// waiting for its marker spends that time before asking. Leaves
+    /// `nack_reported` alone: the marker-time report (minus these ranges)
+    /// and the grace doors keep their meaning.
+    fn early_nack_due(&mut self, now_us: u64) {
+        let Some(au) = self.current_au.as_mut() else {
+            return;
+        };
+        if au.marker_seen || au.nack_reported {
+            return;
+        }
+        let Some(since) = au.hole_since_us else {
+            return;
+        };
+        if now_us.saturating_sub(since) < EARLY_NACK_US {
+            return;
+        }
+        let ranges = not_yet_nacked(compute_missing_ranges(&au.payloads), &au.early_nacked);
+        if ranges.is_empty() {
+            return;
+        }
+        au.early_nacked.extend(ranges.iter().copied());
+        self.pending_nacks.extend(ranges);
+        METRICS.early_nacks.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Leading-loss span cap: a first-slice-lost AU's true start is at most
@@ -940,6 +981,40 @@ fn compute_holes(payloads: &[(u16, Vec<u8>)]) -> u16 {
 /// S5b/A4: same modular walk as `compute_holes` but returns the actual
 /// missing sequence ranges (inclusive). Only called when a hole exists
 /// (NACK side-channel emission) — never on the clean path.
+/// 0.5.39: how long a hole inside a not-yet-complete AU must last before it
+/// is NACKed ahead of the marker. Reordered packets on the Vita's Wi-Fi
+/// arrive 64 µs - 3 ms late (decrypted dumps, 2026-12-13).
+const EARLY_NACK_US: u64 = 4_000;
+
+/// `missing` minus every sequence number already inside `nacked`, as ranges.
+fn not_yet_nacked(missing: Vec<(u16, u16)>, nacked: &[(u16, u16)]) -> Vec<(u16, u16)> {
+    if nacked.is_empty() {
+        return missing;
+    }
+    let was_nacked = |seq: u16| {
+        nacked
+            .iter()
+            .any(|&(start, end)| seq.wrapping_sub(start) <= end.wrapping_sub(start))
+    };
+    let mut out: Vec<(u16, u16)> = Vec::new();
+    for (start, end) in missing {
+        let mut seq = start;
+        loop {
+            if !was_nacked(seq) {
+                match out.last_mut() {
+                    Some((_, last)) if last.wrapping_add(1) == seq => *last = seq,
+                    _ => out.push((seq, seq)),
+                }
+            }
+            if seq == end {
+                break;
+            }
+            seq = seq.wrapping_add(1);
+        }
+    }
+    out
+}
+
 fn compute_missing_ranges(payloads: &[(u16, Vec<u8>)]) -> Vec<(u16, u16)> {
     if payloads.len() <= 1 {
         return Vec::new();
@@ -1103,6 +1178,12 @@ struct AuBuilder {
     /// S5b/A4: whether this AU's intra-AU holes were already reported to the
     /// NACK side-channel (once per AU).
     nack_reported: bool,
+    /// 0.5.39: arrival time from which the AU has had an unfilled hole
+    /// before its marker; `None` while contiguous.
+    hole_since_us: Option<u64>,
+    /// 0.5.39: ranges NACKed early (a hole lasting `EARLY_NACK_US` before
+    /// the marker), so the marker-time report only adds new holes.
+    early_nacked: Vec<(u16, u16)>,
 }
 
 #[cfg(test)]
@@ -2191,3 +2272,46 @@ fn test_event_stale_ts_packet_dropped_parity() {
         assert_eq!(METRICS.grace_expired.load(Ordering::Relaxed), expired0 + 1);
         assert_eq!(METRICS.grace_held.load(Ordering::Relaxed), held0 + 1);
     }
+
+#[cfg(test)]
+mod early_nack_tests {
+    use super::*;
+
+    const START: [u8; 3] = [0x1C, 0x80, 0xBB]; // FU-A start
+    const CONT: [u8; 3] = [0x1C, 0x00, 0xAA]; // FU-A continuation
+
+    #[test]
+    fn a_reordered_packet_is_not_nacked() {
+        let mut a = AccessUnitAssembler::new();
+        let _ = a.push(0, 90_000, false, &START, 1_000);
+        let _ = a.push(2, 90_000, false, &CONT, 1_500); // hole at 1
+        let _ = a.flush_due(3_000);
+        let _ = a.push(1, 90_000, false, &CONT, 3_200); // late original, 1.7 ms
+        let _ = a.flush_due(10_000);
+        assert!(a.take_nack_ranges().is_empty());
+    }
+
+    #[test]
+    fn a_lasting_hole_is_nacked_before_the_marker_and_only_once() {
+        let mut a = AccessUnitAssembler::new();
+        let _ = a.push(0, 90_000, false, &START, 1_000);
+        let _ = a.push(2, 90_000, false, &CONT, 1_500); // hole at 1
+        let _ = a.flush_due(5_000); // 3.5 ms: not yet
+        assert!(a.take_nack_ranges().is_empty());
+        let _ = a.flush_due(5_600); // 4.1 ms: NACK now, no marker yet
+        assert_eq!(a.take_nack_ranges(), vec![(1, 1)]);
+        let _ = a.flush_due(9_000);
+        assert!(a.take_nack_ranges().is_empty(), "no repeat before the marker");
+        // Marker arrives with seq 4 also missing: only the new hole is reported.
+        let _ = a.push(3, 90_000, false, &CONT, 9_500);
+        let _ = a.push(5, 90_000, true, &CONT, 9_800);
+        assert_eq!(a.take_nack_ranges(), vec![(4, 4)]);
+    }
+
+    #[test]
+    fn not_yet_nacked_subtracts_ranges() {
+        assert_eq!(not_yet_nacked(vec![(1, 5)], &[(2, 3)]), vec![(1, 1), (4, 5)]);
+        assert_eq!(not_yet_nacked(vec![(1, 1)], &[(1, 1)]), vec![]);
+        assert_eq!(not_yet_nacked(vec![(0xFFFE, 1)], &[(0xFFFF, 0)]), vec![(0xFFFE, 0xFFFE), (1, 1)]);
+    }
+}

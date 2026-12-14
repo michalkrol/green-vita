@@ -10,9 +10,12 @@
 //! Model: a park's deadline is ~`MARKER_FILL_US` (the assembler's rule-2 fill
 //! window) + the park budget after the NACK. Over the last `WINDOW` NACKed
 //! sequence numbers (answered or given up) the budget covers the 90th
-//! percentile delay, clamped to `[MIN_BUDGET_US, MAX_BUDGET_US]`. When fewer
-//! than `MIN_USEFUL_SHARE` of the NACKs would be repaired even within the
-//! maximum budget, parking is pointless and the budget is 0 (no hold).
+//! percentile delay, clamped to `[MIN_BUDGET_US, MAX_BUDGET_US]`. When too
+//! few NACKs would be repaired even within the maximum budget, parking is
+//! pointless and the budget is 0 (no hold). That cut-off has hysteresis: the
+//! hold turns off below `HOLD_OFF_SHARE` and back on only above
+//! `HOLD_ON_SHARE` (0.5.30 cloud sessions sat near one threshold and flipped
+//! between 0 and 45 ms every few NACKs).
 
 /// Samples kept (most recent NACKed sequence numbers).
 const WINDOW: usize = 64;
@@ -28,8 +31,10 @@ const MIN_BUDGET_US: u64 = 3_000;
 /// Longest park (~57 ms after the NACK, ~3.5 frames held) -- user: a
 /// ~100 ms freeze is acceptable, a 1 s one is not.
 const MAX_BUDGET_US: u64 = 45_000;
-/// Below this share of NACKs repaired within the max deadline: no hold.
-const MIN_USEFUL_SHARE: f32 = 0.5;
+/// Share of NACKs repaired within the max deadline below which the hold
+/// turns off, and above which it turns back on.
+const HOLD_OFF_SHARE: f32 = 0.4;
+const HOLD_ON_SHARE: f32 = 0.6;
 /// A NACK never answered.
 const UNANSWERED: u32 = u32::MAX;
 
@@ -38,6 +43,8 @@ pub(crate) struct RepairEstimator {
     delays_us: [u32; WINDOW],
     len: usize,
     next: usize,
+    /// Last decision of the hysteresis: false = repairs judged hopeless.
+    holding: bool,
 }
 
 impl Default for RepairEstimator {
@@ -46,6 +53,7 @@ impl Default for RepairEstimator {
             delays_us: [0; WINDOW],
             len: 0,
             next: 0,
+            holding: true,
         }
     }
 }
@@ -68,7 +76,7 @@ impl RepairEstimator {
     }
 
     /// The park budget (µs) for the next damaged access unit; 0 = no hold.
-    pub(crate) fn budget_us(&self) -> u64 {
+    pub(crate) fn budget_us(&mut self) -> u64 {
         if self.len < MIN_SAMPLES {
             return DEFAULT_BUDGET_US;
         }
@@ -80,7 +88,13 @@ impl RepairEstimator {
             .iter()
             .filter(|&&d| u64::from(d) <= max_deadline_us)
             .count();
-        if (within as f32) < MIN_USEFUL_SHARE * self.len as f32 {
+        let share = within as f32 / self.len as f32;
+        if self.holding && share < HOLD_OFF_SHARE {
+            self.holding = false;
+        } else if !self.holding && share > HOLD_ON_SHARE {
+            self.holding = true;
+        }
+        if !self.holding {
             return 0;
         }
         // 90th percentile (nearest rank).
@@ -157,6 +171,28 @@ mod tests {
             e.on_unanswered();
         }
         assert_eq!(e.budget_us(), 0);
+    }
+
+    #[test]
+    fn hold_does_not_flip_around_one_threshold() {
+        // 32 of 64 repaired in time (50 %): inside the 40-60 % band the
+        // previous decision stands, in either direction.
+        let mut holding = RepairEstimator::default();
+        feed(&mut holding, &[20; 32]);
+        for _ in 0..32 {
+            holding.on_unanswered();
+        }
+        assert!(holding.budget_us() > 0);
+
+        let mut off = RepairEstimator::default();
+        for _ in 0..64 {
+            off.on_unanswered();
+        }
+        assert_eq!(off.budget_us(), 0);
+        feed(&mut off, &[20; 32]);
+        assert_eq!(off.budget_us(), 0, "50 % is not enough to turn back on");
+        feed(&mut off, &[20; 8]); // 40 of 64 = 62 %
+        assert!(off.budget_us() > 0);
     }
 
     #[test]
