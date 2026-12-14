@@ -13,5 +13,6 @@
 
 pub mod clock;
 pub mod decode;
+pub(crate) mod keyframe;
 pub mod media;
 pub mod telemetry;
