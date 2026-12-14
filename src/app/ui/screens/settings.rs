@@ -83,8 +83,10 @@ fn settings_rows(app: &App) -> Vec<SettingsRow> {
             .is_some_and(|profile| profile.front_touch_auxiliary_buttons);
         rows.push(SettingsRow::GameFrontTouchAuxiliary { title_id, enabled });
     }
-    // Must match the render order in `show`: Language, Game, Controls,
-    // Video, Diagnostics, Back. (Region bypass: settings.json only.)
+    // The one row list: `show` draws it in this order (a heading wherever
+    // `SettingsRow::section` changes), the D-pad walks it, Confirm runs
+    // `SettingsRow::command`. Keep rows of one section together.
+    // (Region bypass: settings.json only.)
     // Global swap-shoulders toggle (no title selected); with a title the
     // per-game GameSwap above applies.
     if title_id.is_none() {
@@ -101,9 +103,167 @@ fn settings_rows(app: &App) -> Vec<SettingsRow> {
     rows
 }
 
-/// Editable settings, persisted immediately on each change. Every interactive row is a
-/// `SelectableLabel` (`focus_row`) addressed by one flat index, so
-/// D-pad + Confirm can reach every row, not just touch.
+/// The category a row belongs to; a heading is drawn where it changes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Section {
+    Language,
+    Game,
+    Controls,
+    Video,
+    Diagnostics,
+    About,
+}
+
+impl Section {
+    fn title_key(self) -> &'static str {
+        match self {
+            Self::Language => "settings-locale",
+            Self::Game => "settings-game",
+            Self::Controls => "settings-section-controls",
+            Self::Video => "settings-section-video",
+            Self::Diagnostics => "settings-section-diagnostics",
+            Self::About => "settings-section-about",
+        }
+    }
+}
+
+/// How one row looks: its label, a checkbox state if it is a toggle, and
+/// the explanation drawn under it.
+struct RowView {
+    label: egui::RichText,
+    checked: Option<bool>,
+    note: Option<&'static str>,
+}
+
+impl SettingsRow {
+    fn section(&self) -> Section {
+        match self {
+            Self::LocaleToggle | Self::LocaleOption(_) => Section::Language,
+            Self::GameSwap { .. } | Self::GameRearTouch { .. } | Self::GameFrontTouchAuxiliary { .. } => {
+                Section::Game
+            }
+            Self::SwapShouldersTriggers(_) | Self::PsButtonCapture(_) => Section::Controls,
+            Self::VideoBitrateCap(_) | Self::RepairWindow(_) => Section::Video,
+            Self::StreamDebug(_) | Self::LatencyTest(_) => Section::Diagnostics,
+            Self::Back => Section::About,
+        }
+    }
+
+    fn view(&self, app: &App, i18n: &I18n, theme: Theme, locale_expanded: bool) -> RowView {
+        let plain = |key: &'static str| egui::RichText::new(i18n.text(key));
+        let (label, checked, note) = match self {
+            Self::LocaleToggle => (
+                egui::RichText::new(format!(
+                    "{}  {}",
+                    app.settings.locale.label(),
+                    if locale_expanded { "v" } else { ">" }
+                )),
+                None,
+                None,
+            ),
+            Self::LocaleOption(option) => {
+                let mut text = egui::RichText::new(option.label());
+                if app.settings.locale == *option {
+                    text = text.color(theme.accent).strong();
+                }
+                (text, None, None)
+            }
+            Self::GameSwap { enabled, .. } => (
+                plain("settings-swap-shoulders-triggers"),
+                Some(*enabled),
+                Some("settings-swap-shoulders-sub"),
+            ),
+            Self::GameRearTouch { enabled, .. } => (
+                plain("settings-rear-touch-enabled"),
+                Some(*enabled),
+                Some("settings-rear-touch-sub"),
+            ),
+            Self::GameFrontTouchAuxiliary { enabled, .. } => (
+                plain("settings-front-touch-auxiliary-buttons"),
+                Some(*enabled),
+                Some("settings-front-touch-sub"),
+            ),
+            Self::SwapShouldersTriggers(enabled) => (
+                plain("settings-swap-shoulders-global"),
+                Some(*enabled),
+                Some("settings-swap-shoulders-sub"),
+            ),
+            Self::PsButtonCapture(enabled) => (
+                plain("settings-ps-button-capture"),
+                Some(*enabled),
+                Some("settings-ps-button-capture-sub"),
+            ),
+            Self::VideoBitrateCap(kbps) => {
+                let label = if *kbps == 0 {
+                    i18n.text("settings-video-bitrate-nocap")
+                } else {
+                    let mut args = FluentArgs::new();
+                    args.set("kbps", arg_string(kbps.to_string()));
+                    i18n.text_with("settings-video-bitrate-cap", args)
+                };
+                (egui::RichText::new(label), None, Some("settings-bitrate"))
+            }
+            Self::RepairWindow(policy) => (
+                plain(match policy {
+                    crate::settings::RepairWindow::Off => "settings-repair-window-off",
+                    crate::settings::RepairWindow::Auto => "settings-repair-window-auto",
+                }),
+                None,
+                Some("settings-repair-window"),
+            ),
+            Self::StreamDebug(mode) => (
+                plain(match mode {
+                    StreamDebugMode::Off => "settings-debug-off",
+                    StreamDebugMode::Minimal => "settings-debug-minimal",
+                    StreamDebugMode::Full => "settings-debug-full",
+                }),
+                None,
+                Some("settings-debug-modes"),
+            ),
+            Self::LatencyTest(enabled) => (
+                plain("settings-latency-test"),
+                Some(*enabled),
+                Some("settings-latency-test-sub"),
+            ),
+            Self::Back => (plain("action-back"), None, None),
+        };
+        RowView { label, checked, note }
+    }
+
+    /// What activating the row does (touch or Confirm); `None` = leave
+    /// Settings.
+    fn command(&self) -> Option<Command> {
+        Some(match self {
+            Self::LocaleToggle => Command::ToggleLocaleExpanded,
+            Self::LocaleOption(locale) => Command::SetLocale(*locale),
+            Self::GameSwap { title_id, enabled } => Command::SetSwapShouldersAndTriggers {
+                title_id: title_id.clone(),
+                enabled: !enabled,
+            },
+            Self::GameRearTouch { title_id, enabled } => Command::SetRearTouchEnabled {
+                title_id: title_id.clone(),
+                enabled: !enabled,
+            },
+            Self::GameFrontTouchAuxiliary { title_id, enabled } => {
+                Command::SetFrontTouchAuxiliaryButtons {
+                    title_id: title_id.clone(),
+                    enabled: !enabled,
+                }
+            }
+            Self::SwapShouldersTriggers(enabled) => Command::SetSwapShouldersTriggers(!enabled),
+            Self::PsButtonCapture(enabled) => Command::SetPsButtonCapture(!enabled),
+            Self::VideoBitrateCap(current) => Command::SetVideoBitrateCap(next_bitrate_preset(*current)),
+            Self::RepairWindow(policy) => Command::SetRepairWindow(next_repair_window(*policy)),
+            Self::StreamDebug(mode) => Command::SetStreamDebugMode(next_debug_mode(*mode)),
+            Self::LatencyTest(enabled) => Command::SetLatencyTestMode(!enabled),
+            Self::Back => return None,
+        })
+    }
+}
+
+/// Editable settings, persisted immediately on each change. The screen is
+/// drawn from `settings_rows` -- the same list the D-pad walks and Confirm
+/// activates -- so the selected row and the drawn row can never disagree.
 pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand>) {
     let theme = Theme::dark();
     let i18n = I18n::new(app.settings.locale);
@@ -116,244 +276,80 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
     else {
         return;
     };
-    let title_id = title_id.clone();
     let locale_expanded = *locale_expanded;
     let selected_index = *selected;
+    let rows = settings_rows(app);
     let mut frame = egui::Frame::central_panel(&ctx.style());
     frame.fill = theme.background;
     egui::CentralPanel::default().frame(frame).show(ctx, |ui| {
         show_header_row(ui, app, theme, &i18n, None);
         ui.separator();
-        let locale = app.settings.locale;
-        let mut row_index = 0;
-
         ui.visuals_mut().selection.bg_fill = theme.accent;
         ui.visuals_mut().selection.stroke.color = egui::Color32::WHITE;
 
         smooth_scroll_area(ui, "settings_scroll", |ui| {
-            ui.heading(egui::RichText::new(i18n.text("settings-locale")).color(theme.text_bright));
-            ui.add_space(4.0);
             ui.vertical(|ui| {
-                let toggle_label = format!(
-                    "{}  {}",
-                    locale.label(),
-                    if locale_expanded { "v" } else { ">" }
-                );
-                if focus_row(ui, selected_index == row_index, toggle_label) {
-                    commands.push(Command::ToggleLocaleExpanded.into());
-                }
-                row_index += 1;
-
-                if locale_expanded {
-                    for option in Locale::ALL.iter().copied() {
-                        let mut text = egui::RichText::new(option.label());
-                        if locale == option {
-                            text = text.color(theme.accent).strong();
+                let mut current: Option<Section> = None;
+                for (index, row) in rows.iter().enumerate() {
+                    let row_section = row.section();
+                    if current != Some(row_section) {
+                        if current.is_some() {
+                            ui.add_space(14.0);
+                            ui.separator();
                         }
-                        if focus_row(ui, selected_index == row_index, text) {
-                            commands.push(Command::SetLocale(option).into());
+                        ui.heading(
+                            egui::RichText::new(i18n.text(row_section.title_key()))
+                                .color(theme.text_bright),
+                        );
+                        ui.add_space(4.0);
+                        match (row_section, title_id) {
+                            (Section::Game, Some(title_id)) => {
+                                ui.colored_label(
+                                    theme.text_bright,
+                                    app.service.title_name_or_id(title_id),
+                                );
+                            }
+                            (Section::About, _) => about(ui, theme, &i18n, app),
+                            _ => {}
                         }
-                        row_index += 1;
+                        current = Some(row_section);
                     }
-                }
-
-                if let Some(title_id) = title_id.clone() {
-                    let swap_shoulders_and_triggers = app
-                        .settings
-                        .game_profile(&title_id)
-                        .is_some_and(|profile| profile.swap_shoulders_and_triggers);
-
-                    section(ui, theme, i18n.text("settings-game"));
-                    ui.colored_label(theme.text_bright, app.service.title_name_or_id(&title_id));
-
-                    if checkbox_row(
-                        ui,
-                        selected_index == row_index,
-                        swap_shoulders_and_triggers,
-                        i18n.text("settings-swap-shoulders-triggers"),
-                    ) {
-                        commands.push(
-                            Command::SetSwapShouldersAndTriggers {
-                                title_id: title_id.clone(),
-                                enabled: !swap_shoulders_and_triggers,
-                            }
-                            .into(),
-                        );
-                    }
-                    row_index += 1;
-                    note(ui, theme, i18n.text("settings-swap-shoulders-sub"));
-
-                    let rear_touch_enabled = app
-                        .settings
-                        .game_profile(&title_id)
-                        .is_none_or(|profile| profile.rear_touch_enabled);
-                    if checkbox_row(
-                        ui,
-                        selected_index == row_index,
-                        rear_touch_enabled,
-                        i18n.text("settings-rear-touch-enabled"),
-                    ) {
-                        commands.push(
-                            Command::SetRearTouchEnabled {
-                                title_id: title_id.clone(),
-                                enabled: !rear_touch_enabled,
-                            }
-                            .into(),
-                        );
-                    }
-                    row_index += 1;
-                    note(ui, theme, i18n.text("settings-rear-touch-sub"));
-
-                    let front_touch_auxiliary_buttons = app
-                        .settings
-                        .game_profile(&title_id)
-                        .is_some_and(|profile| profile.front_touch_auxiliary_buttons);
-                    if checkbox_row(
-                        ui,
-                        selected_index == row_index,
-                        front_touch_auxiliary_buttons,
-                        i18n.text("settings-front-touch-auxiliary-buttons"),
-                    ) {
-                        commands.push(
-                            Command::SetFrontTouchAuxiliaryButtons {
-                                title_id,
-                                enabled: !front_touch_auxiliary_buttons,
-                            }
-                            .into(),
-                        );
-                    }
-                    row_index += 1;
-                    note(ui, theme, i18n.text("settings-front-touch-sub"));
-                }
-
-                // ── Controls ──
-                section(ui, theme, i18n.text("settings-section-controls"));
-                // Global swap-shoulders toggle (all games, no title selected);
-                // with a title selected the per-game toggle above applies.
-                if title_id.is_none() {
-                    let global_enabled = app.settings.swap_shoulders_and_triggers;
-                    if checkbox_row(
-                        ui,
-                        selected_index == row_index,
-                        global_enabled,
-                        i18n.text("settings-swap-shoulders-global"),
-                    ) {
-                        commands.push(Command::SetSwapShouldersTriggers(!global_enabled).into());
-                    }
-                    row_index += 1;
-                    note(ui, theme, i18n.text("settings-swap-shoulders-sub"));
-                }
-                if checkbox_row(
-                    ui,
-                    selected_index == row_index,
-                    app.settings.ps_button_capture,
-                    i18n.text("settings-ps-button-capture"),
-                ) {
-                    commands.push(
-                        Command::SetPsButtonCapture(!app.settings.ps_button_capture).into(),
-                    );
-                }
-                row_index += 1;
-                note(ui, theme, i18n.text("settings-ps-button-capture-sub"));
-
-                // ── Video ──
-                section(ui, theme, i18n.text("settings-section-video"));
-                {
-                    let mut args = FluentArgs::new();
-                    let label = if app.settings.video_bitrate_kbps == 0 {
-                        i18n.text("settings-video-bitrate-nocap")
-                    } else {
-                        args.set(
-                            "kbps",
-                            arg_string(app.settings.video_bitrate_kbps.to_string()),
-                        );
-                        i18n.text_with("settings-video-bitrate-cap", args)
+                    let view = row.view(app, &i18n, theme, locale_expanded);
+                    let selected = selected_index == index;
+                    let clicked = match view.checked {
+                        Some(checked) => checkbox_row(ui, selected, checked, view.label.text().to_owned()),
+                        None => focus_row(ui, selected, view.label),
                     };
-                    if focus_row(ui, selected_index == row_index, label) {
-                        let next = next_bitrate_preset(app.settings.video_bitrate_kbps);
-                        commands.push(Command::SetVideoBitrateCap(next).into());
+                    if clicked {
+                        commands.push(match row.command() {
+                            Some(command) => command.into(),
+                            None => InputCommand::Back.into(),
+                        });
                     }
-                }
-                row_index += 1;
-                note(ui, theme, i18n.text("settings-bitrate"));
-                {
-                    let label = i18n.text(match app.settings.repair_window {
-                        crate::settings::RepairWindow::Off => "settings-repair-window-off",
-                        crate::settings::RepairWindow::Auto => "settings-repair-window-auto",
-                    });
-                    if focus_row(ui, selected_index == row_index, label) {
-                        commands.push(
-                            Command::SetRepairWindow(next_repair_window(app.settings.repair_window))
-                                .into(),
-                        );
+                    if let Some(key) = view.note {
+                        note(ui, theme, i18n.text(key));
                     }
-                }
-                row_index += 1;
-                note(ui, theme, i18n.text("settings-repair-window"));
-
-                // ── Diagnostics ──
-                section(ui, theme, i18n.text("settings-section-diagnostics"));
-                {
-                    let label = i18n.text(match app.settings.stream_debug_mode {
-                        StreamDebugMode::Off => "settings-debug-off",
-                        StreamDebugMode::Minimal => "settings-debug-minimal",
-                        StreamDebugMode::Full => "settings-debug-full",
-                    });
-                    if focus_row(ui, selected_index == row_index, label) {
-                        commands.push(
-                            Command::SetStreamDebugMode(next_debug_mode(
-                                app.settings.stream_debug_mode,
-                            ))
-                            .into(),
-                        );
-                    }
-                }
-                row_index += 1;
-                note(ui, theme, i18n.text("settings-debug-modes"));
-                // Only with the hidden dev_tools key (needs the TV-filming setup).
-                if app.settings.dev_tools {
-                    if checkbox_row(
-                        ui,
-                        selected_index == row_index,
-                        app.settings.latency_test_mode,
-                        i18n.text("settings-latency-test"),
-                    ) {
-                        commands.push(
-                            Command::SetLatencyTestMode(!app.settings.latency_test_mode).into(),
-                        );
-                    }
-                    row_index += 1;
-                    note(ui, theme, i18n.text("settings-latency-test-sub"));
-                }
-
-                // ── About (read-only) ──
-                section(ui, theme, i18n.text("settings-section-about"));
-                let version_text = format!(
-                    "v{}  |  {}  |  {}",
-                    APP_VERSION,
-                    &GIT_COMMIT[..8.min(GIT_COMMIT.len())],
-                    BUILD_TIMESTAMP
-                );
-                note(ui, theme, version_text);
-                note(
-                    ui,
-                    theme,
-                    host_text(&i18n, "settings-cloud-host", &app.service.api.config.cloud.host),
-                );
-                note(
-                    ui,
-                    theme,
-                    host_text(&i18n, "settings-home-host", &app.service.api.config.home.host),
-                );
-
-                ui.add_space(14.0);
-                ui.separator();
-                if focus_row(ui, selected_index == row_index, i18n.text("action-back")) {
-                    commands.push(InputCommand::Back.into());
                 }
             });
         });
     });
+}
+
+/// Read-only build and host lines under the About heading.
+fn about(ui: &mut egui::Ui, theme: Theme, i18n: &I18n, app: &App) {
+    note(
+        ui,
+        theme,
+        format!(
+            "v{}  |  {}  |  {}",
+            APP_VERSION,
+            &GIT_COMMIT[..8.min(GIT_COMMIT.len())],
+            BUILD_TIMESTAMP
+        ),
+    );
+    note(ui, theme, host_text(i18n, "settings-cloud-host", &app.service.api.config.cloud.host));
+    note(ui, theme, host_text(i18n, "settings-home-host", &app.service.api.config.home.host));
+    ui.add_space(6.0);
 }
 
 fn focus_row(ui: &mut egui::Ui, selected: bool, text: impl Into<egui::WidgetText>) -> bool {
@@ -487,14 +483,6 @@ fn next_debug_mode(mode: StreamDebugMode) -> StreamDebugMode {
     }
 }
 
-/// A category heading with the spacing and rule above it.
-fn section(ui: &mut egui::Ui, theme: Theme, title: String) {
-    ui.add_space(14.0);
-    ui.separator();
-    ui.heading(egui::RichText::new(title).color(theme.text_bright));
-    ui.add_space(4.0);
-}
-
 /// The small explanatory text under a setting.
 fn note(ui: &mut egui::Ui, theme: Theme, text: String) {
     ui.add(egui::Label::new(egui::RichText::new(text).size(14.0).color(theme.text)).wrap());
@@ -542,64 +530,13 @@ impl App {
         let AppState::Settings { selected, .. } = &self.state else {
             return Ok(());
         };
-        let Some(row) = rows.get(*selected) else {
-            self.leave_settings();
-            return Ok(());
-        };
-
-        match row {
-            SettingsRow::LocaleToggle => {
-                return self.handle_settings_command(Command::ToggleLocaleExpanded);
+        match rows.get(*selected).and_then(SettingsRow::command) {
+            Some(command) => self.handle_settings_command(command),
+            None => {
+                self.leave_settings();
+                Ok(())
             }
-            SettingsRow::LocaleOption(locale) => {
-                return self.handle_settings_command(Command::SetLocale(*locale));
-            }
-            SettingsRow::GameSwap { title_id, enabled } => {
-                return self.handle_settings_command(Command::SetSwapShouldersAndTriggers {
-                    title_id: title_id.clone(),
-                    enabled: !enabled,
-                });
-            }
-            SettingsRow::SwapShouldersTriggers(enabled) => {
-                return self.handle_settings_command(Command::SetSwapShouldersTriggers(!enabled));
-            }
-            SettingsRow::GameRearTouch { title_id, enabled } => {
-                return self.handle_settings_command(Command::SetRearTouchEnabled {
-                    title_id: title_id.clone(),
-                    enabled: !enabled,
-                });
-            }
-            SettingsRow::GameFrontTouchAuxiliary { title_id, enabled } => {
-                return self.handle_settings_command(Command::SetFrontTouchAuxiliaryButtons {
-                    title_id: title_id.clone(),
-                    enabled: !enabled,
-                });
-            }
-            SettingsRow::StreamDebug(mode) => {
-                return self.handle_settings_command(Command::SetStreamDebugMode(next_debug_mode(
-                    *mode,
-                )));
-            }
-            SettingsRow::LatencyTest(enabled) => {
-                return self.handle_settings_command(Command::SetLatencyTestMode(!enabled));
-            }
-            SettingsRow::VideoBitrateCap(current) => {
-                return self.handle_settings_command(Command::SetVideoBitrateCap(
-                    next_bitrate_preset(*current),
-                ));
-            }
-            SettingsRow::RepairWindow(policy) => {
-                return self
-                    .handle_settings_command(Command::SetRepairWindow(next_repair_window(*policy)));
-            }
-            SettingsRow::PsButtonCapture(enabled) => {
-                return self.handle_settings_command(Command::SetPsButtonCapture(!enabled));
-            }
-            SettingsRow::Back => {}
         }
-
-        self.leave_settings();
-        Ok(())
     }
 
     fn leave_settings(&mut self) {
