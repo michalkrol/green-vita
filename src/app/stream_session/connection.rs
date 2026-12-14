@@ -124,6 +124,16 @@ impl App {
         eprintln!("decoder drain mode: {}", self.settings.decoder_drain);
         crate::streaming::video::worker::BURST_QUEUE
             .store(self.settings.burst_queue, std::sync::atomic::Ordering::Relaxed);
+        // 0.5.30: IDR holdoff (pipeline::keyframe) starts on for the home
+        // console (measured quirk), off for cloud (learned if it shows up).
+        crate::pipeline::keyframe::HOLDOFF_AT_START.store(
+            matches!(target.kind, StreamKind::Home),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        crate::streaming::video::drain::note_session_fact(format!(
+            "stream kind {:?}",
+            target.kind
+        ));
         // 2b: direct present on/off (settings). Off = SDL path, HUD visible.
         crate::shell::direct_present::DIRECT_MODE
             .store(self.settings.direct_present, std::sync::atomic::Ordering::Relaxed);

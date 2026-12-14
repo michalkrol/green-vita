@@ -118,7 +118,9 @@ impl<B: RtcSessionBackend> RtcSession<B> {
             connection_state: RTCPeerConnectionState::New,
             video,
             audio: AudioReceiver::new(config.audio_sample_rate, config.audio_payload_type),
-            keyframe_gate: Default::default(),
+            keyframe_gate: crate::pipeline::keyframe::KeyframeGate::new(
+                crate::pipeline::keyframe::HOLDOFF_AT_START.load(Ordering::Relaxed),
+            ),
             initial_video_watchdog_started_at: None,
             last_initial_video_keyframe_request: None,
             status: "Negotiating WebRTC connection".to_owned(),
@@ -321,6 +323,11 @@ impl<B: RtcSessionBackend> RtcSession<B> {
                 self.video.request_keyframe(&mut self.peer);
             }
             _ => {}
+        }
+        if let Some(answer_ms) = self.keyframe_gate.take_learned() {
+            crate::streaming::video::drain::note(|| {
+                format!("kf holdoff learned: early request answered {answer_ms}ms late")
+            });
         }
     }
 }
