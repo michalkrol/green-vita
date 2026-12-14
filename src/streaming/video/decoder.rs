@@ -105,8 +105,6 @@ impl AvcdecLibrary {
             }
             bail!("sceVideodecInitLibrary failed: {ret:#x}");
         }
-        // Decoder-hold research: the decoder's modules are loaded now.
-        crate::shell::moddump::dump_if_requested();
         apply_low_delay_mode();
 
         Ok(Self { module_loaded })

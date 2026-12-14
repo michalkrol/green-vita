@@ -204,15 +204,15 @@ pub struct Settings {
     /// decoder handle in place before an IDR when it holds extra pictures
     /// (default), 0 = off. Applies at the next stream start.
     pub decoder_drain: u8,
-    /// Hidden, 0.5.43: sceAvcdecSetLowDelayModeNongameapp mode, called right
-    /// after the decoder library starts. -1 = not called (default). The
-    /// kernel accepts only flag bits 2 and 4 (2, 4, 6); 0 clears them and 1 is
-    /// rejected (0x80620002), the two values tested in 0.5.19/0.5.21. Next
-    /// stream start.
+    /// Hidden: sceAvcdecSetLowDelayModeNongameapp mode, called right after
+    /// the decoder library starts. 2 (default since 0.5.46) = the decoder
+    /// returns each picture immediately instead of holding 5 (~72 ms less
+    /// delay, docs/DECODER-LOW-DELAY.md). -1 = not called (old behaviour).
+    /// 4 = partial, 6 = same as 2. Next stream start.
     pub low_delay_mode: i32,
-    /// Hidden, 0.5.44: sceVideodecSetConfig mode, called before the decoder
-    /// library starts. -1 = not called (default). 2 puts the codec engine in
-    /// the mode where `low_delay_mode` is accepted (kernel read, 3.65).
+    /// Hidden: sceVideodecSetConfig mode, called before the decoder library
+    /// starts. 2 (default) is required for `low_delay_mode` to be accepted.
+    /// -1 = not called. Next stream start.
     pub videodec_config: i32,
     /// Hidden, 0.5.28: absorb bursts instead of freezing. 1 = the decode
     /// queue may grow to 12 AUs and any backlog of 3+ is decoded without the
@@ -289,8 +289,8 @@ impl Default for Settings {
             twcc_feedback: TwccFeedback::default(),
             probe_button: 0,
             decoder_drain: 1,
-            low_delay_mode: -1,
-            videodec_config: -1,
+            low_delay_mode: 2,
+            videodec_config: 2,
             burst_queue: 0,
             direct_present: true,
             swap_shoulders_and_triggers: false,

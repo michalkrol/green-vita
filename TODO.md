@@ -1,6 +1,6 @@
 # TODO
 
-Current open work (updated 2026-12-14, 0.5.40). Finished and dropped items
+Current open work (updated 2026-12-14, 0.5.46). Finished and dropped items
 from the November list are summarized at the end; their details are in git
 history (`git log -- TODO.md`).
 
@@ -30,34 +30,23 @@ history (`git log -- TODO.md`).
    document the setup, a settings.json key per network (home vs travel), a
    HUD hint when the path is the tunnel.
 
-5. **Decoder hold (research, in progress, 2026-12-14).** sceAvcdec holds 5
-   pictures before its first output (the H.264 maximum for 720p at level
-   3.2, ~83 ms at 60 fps) although the stream signals
-   `max_dec_frame_buffering` 1.
-   - User-side library (`SceAvcodecUser`) = syscall wrappers only (0.5.41
-     dump), so the logic is in the kernel.
-   - Kernel `SceAvcodec` dumped through taiHEN (0.5.42, `kplugin/gvkdump`,
-     firmware 3.65). Export `_sceAvcdecSetLowDelayModeNongameapp`
-     (0x6B5D2664 -> 0x2276ebc): codec must be 0x1001, mode may hold only
-     bits 2 and 4, written to the codec engine (register bits 17/18,
-     mask 0x60000). Mode 0 clears them, 1 is rejected (0x80620002): exactly
-     the 0.5.19/0.5.21 results. Modes 2, 4, 6 never tried.
-   - 0.5.43 device test: mode 2 refused (0x80620002). The codec engine
-     wrapper (`SceCodecEngineWrapper` 0x1ebce2c) passes the low-delay bits
-     only when its per-process context has field +4 == 1; that is set by
-     wrapper 0x1ebcd9c mode 2, reached from user space through
-     `sceVideodecSetConfig(0x1001, 2)` (kernel `_sceVideodecSetConfig`,
-     refused while a decoder instance exists).
-   - Next: device test of `videodec_config` 2 + `low_delay_mode` 2/4/6
-     (0.5.44). If none
-     changes the hold, trace `_sceAvcdecDecode` (0x2280be1 -> core
-     0x2278c54) to where a finished picture is held back, and patch it
-     from a kernel plugin loaded by GreenVita through taiHEN.
-6. **Multi-slot decoder output (future test).** Ask sceAvcdec for up to 4
+5. **Multi-slot decoder output (future test, lower priority since 0.5.46).** Ask sceAvcdec for up to 4
    output pictures per decode call (removed experiment, drain mode 3 in
    0.5.16, never tested on device). It cannot shrink the 5-picture hold, but
    may release pictures held beyond it without the drain's keyframe request
    and 63 ms decoder restart.
+
+## Done in 0.5.46
+
+- **Decoder low-delay mode on by default** (`videodec_config` 2 +
+  `low_delay_mode` 2): the decoder's 5-picture hold is gone, received ->
+  on screen 85 ms -> 13.5 ms median (measured A/B). Found by dumping and
+  reading the kernel decoder modules (taiHEN-loaded research plugin, now
+  removed); full write-up in docs/DECODER-LOW-DELAY.md.
+- New CSV columns `shown_age_us` / `shown_age_max_us`.
+- Follow-up idea: with low delay on, a 3+ frame backlog could ask for a
+  keyframe instead of a ~0.5 s catch-up (decode is ~13 ms/frame). Decide
+  after sessions on busy Wi-Fi (count `catch-up` lines in decoder-drain.txt).
 
 ## Done in 0.5.39
 
