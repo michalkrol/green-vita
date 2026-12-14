@@ -32,7 +32,6 @@ settings-latency-test = Latency test (blinking square + stopwatch)
 settings-video-bitrate-cap = Bitrate cap: { $kbps } kbps
 settings-video-bitrate-nocap = Bitrate cap: none (unlimited)
 settings-periodic-keyframe = Periodic keyframe (clear artifacts)
-settings-manual-twcc = Manual TWCC feedback
 settings-direct-present = Low-latency display (turn off to show the debug HUD)
 settings-direct-present-sub = Low-latency display decodes straight into the screen buffer. Turn it off to see the debug HUD; that adds one frame (~17 ms) of latency.
 settings-debug-modes = Debug view: Off / FPS+Bitrate / Full (top-right overlay; forces the UI pass).

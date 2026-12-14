@@ -34,12 +34,12 @@ const HIGH_FPS_DAMAGE_LIMIT: u8 = 3;
 /// console's delay control clamps this 2.4 GHz link). Revisit only with
 /// Chrome's cadence numbers (pcap: ~60 ms — matched 2026-11-01) and a reason.
 /// 2026-11-01: interval 100→60 ms to match Chrome's measured 14.4 TWCC/s cadence (chrome-dumps/README); bad-link A/B (metrics-b4f27d5-twcc60-*): 3.2× less frame damage, but regressions on good links — default off.
-/// Runtime-switchable (settings manual_twcc_60ms → set_manual_twcc): read
+/// Runtime-switchable (settings twcc_feedback → set_manual_twcc): read
 /// per packet with Relaxed, applies live mid-stream without reconnecting.
 pub(crate) static MANUAL_TWCC: AtomicBool = AtomicBool::new(false);
 
-/// Hidden/compile-time switch (no settings row): store the manual-TWCC master
-/// switch. Read from `Settings::manual_twcc_60ms` at stream start.
+/// Store the manual-TWCC master switch; set from `Settings::twcc_feedback`
+/// (Auto = cloud on, home off) at stream start.
 pub(crate) fn set_manual_twcc(enabled: bool) {
     MANUAL_TWCC.store(enabled, Ordering::Relaxed);
 }

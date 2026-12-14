@@ -27,7 +27,6 @@ settings-region-bypass-enter-ip = Enter bypass IP...
 settings-region-bypass-warning = Use this at your own risk: Xbox is told you are in another country, which carries the same risks as using a VPN for xCloud, including breaking Microsoft's terms of use.
 settings-region-bypass-pending = Changed: signs in again when you leave Settings (not during a stream).
 settings-stream-debug-info = Show streaming debug info
-settings-manual-twcc = Manual TWCC feedback
 settings-direct-present = Low-latency display (turn off to show the debug HUD)
 settings-direct-present-sub = Low-latency display decodes straight into the screen buffer. Turn it off to see the debug HUD; that adds one frame (~17 ms) of latency.
 settings-debug-modes = Debug view: Off / FPS+Bitrate / Full (top-right overlay; forces the UI pass).

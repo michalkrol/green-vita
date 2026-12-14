@@ -138,6 +138,25 @@ impl RepairWindow {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum TwccFeedback {
+    /// On for cloud streams, off for the home console.
+    #[default]
+    Auto,
+    On,
+    Off,
+}
+
+impl TwccFeedback {
+    pub fn enabled(self, cloud: bool) -> bool {
+        match self {
+            Self::Auto => cloud,
+            Self::On => true,
+            Self::Off => false,
+        }
+    }
+}
+
 /// number of remembered bypass IPs
 pub const REGION_BYPASS_HISTORY_LIMIT: usize = 5;
 
@@ -170,13 +189,13 @@ pub struct Settings {
     /// Repair-window policy: how long a damaged AU may be held for RTX repair
     /// before resolving Damaged (PLI + decode-through concealment). See RepairWindow.
     pub repair_window: RepairWindow,
-    /// Manual 60ms TWCC feedback cadence (per-packet transport-wide congestion
-    /// reports to the console); helps lossy links, can regress good ones.
-    /// Applies live — the per-packet gate reads the atomic every packet.
-    /// Hidden (no settings row): manual 60 ms TWCC feedback. Default off — the
-    /// plan found it regresses good links (3.2x less damage on bad links, but
-    /// regressions on good ones). Toggle via settings.json or at compile time.
-    pub manual_twcc_60ms: bool,
+    /// Hidden (no settings row): 60 ms TWCC feedback to the sender (per-packet
+    /// transport-wide congestion reports). Auto (default, 0.5.30) = on for
+    /// cloud, off for home. Home A/B: 3.2x less damage on a bad link but
+    /// regressions on good ones; for cloud it is the only bandwidth feedback
+    /// left since REMB was removed. Replaces the `manual_twcc_60ms` bool
+    /// (old key ignored). Applies at stream start.
+    pub twcc_feedback: TwccFeedback,
     /// Hidden, 0.5.15: latency-probe button. 0 = Xbox/guide (default),
     /// 1 = Menu (in-game pause menu; includes the game's render queue).
     pub probe_button: u8,
@@ -244,7 +263,7 @@ impl Default for Settings {
             home_console_ip: None,
             video_bitrate_kbps: 15_000,
             repair_window: RepairWindow::default(),
-            manual_twcc_60ms: false,
+            twcc_feedback: TwccFeedback::default(),
             probe_button: 0,
             decoder_drain: 1,
             burst_queue: 0,
@@ -419,8 +438,17 @@ mod region_bypass_tests {
 
     #[test]
     fn removed_profile_keys_are_ignored() {
-        let old = r#"{"video_h264_profile":"Baseline","color_profile":"Rgb565","home_console_ip":"192.168.0.10"}"#;
+        let old = r#"{"video_h264_profile":"Baseline","color_profile":"Rgb565","manual_twcc_60ms":true,"home_console_ip":"192.168.0.10"}"#;
         let settings: Settings = serde_json::from_str(old).expect("old settings parse");
         assert_eq!(settings.home_console_ip.as_deref(), Some("192.168.0.10"));
+        assert_eq!(settings.twcc_feedback, TwccFeedback::Auto);
+    }
+
+    #[test]
+    fn twcc_auto_is_on_for_cloud_only() {
+        assert!(TwccFeedback::Auto.enabled(true));
+        assert!(!TwccFeedback::Auto.enabled(false));
+        assert!(TwccFeedback::On.enabled(false));
+        assert!(!TwccFeedback::Off.enabled(true));
     }
 }

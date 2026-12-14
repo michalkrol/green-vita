@@ -112,10 +112,15 @@ impl App {
             self.settings.repair_window.preset(),
             std::sync::atomic::Ordering::Relaxed,
         );
-        // Manual TWCC (2c): settings → stream start → the per-packet gate in
-        // rtp::receive + media::send_twcc.
-        // Hidden config (no settings row): manual 60 ms TWCC, default off.
-        crate::api::streaming::rtc::rtp::set_manual_twcc(self.settings.manual_twcc_60ms);
+        // TWCC feedback (2c; hidden setting twcc_feedback): settings → stream
+        // start → the per-packet gate in rtp::receive + media::send_twcc.
+        // Auto = on for cloud, off for home (0.5.30).
+        let twcc = self
+            .settings
+            .twcc_feedback
+            .enabled(matches!(target.kind, StreamKind::Cloud));
+        crate::api::streaming::rtc::rtp::set_manual_twcc(twcc);
+        crate::streaming::video::drain::note_session_fact(format!("twcc feedback {twcc}"));
         crate::api::streaming::rtc::probe::BUTTON
             .store(self.settings.probe_button, std::sync::atomic::Ordering::Relaxed);
         // 0.5.16 hidden decoder drain mode (see streaming::video::drain).
