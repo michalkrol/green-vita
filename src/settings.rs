@@ -221,6 +221,11 @@ pub struct Settings {
     /// When true, latency test mode is active - shows a blinking square and stopwatch
     /// on button press to measure glass-to-glass latency with a phone camera.
     pub latency_test_mode: bool,
+    /// Hidden (settings.json only), 2026-12-14: shows the latency tools that
+    /// need our analysis scripts -- the in-stream "Latency test" probe
+    /// (result goes to metrics.csv only) and the Settings latency-test
+    /// square. Default off.
+    pub dev_tools: bool,
     /// Capture the PS button while streaming (tap = Xbox guide, hold =
     /// Vita menu passthrough); experimental.
     pub ps_button_capture: bool,
@@ -271,6 +276,7 @@ impl Default for Settings {
             direct_present: true,
             swap_shoulders_and_triggers: false,
             latency_test_mode: false,
+            dev_tools: false,
             ps_button_capture: false,
             region_bypass_ip: None,
             region_bypass_history: Vec::new(),
@@ -280,6 +286,12 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// The latency-test square is shown only with `dev_tools` on, so a key
+    /// left on in settings.json cannot get stuck without a settings row.
+    pub fn latency_test_active(&self) -> bool {
+        self.dev_tools && self.latency_test_mode
+    }
+
     pub fn active_region_bypass_ip(&self) -> Option<String> {
         self.region_bypass_ip
             .as_deref()

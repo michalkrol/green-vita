@@ -98,7 +98,9 @@ fn settings_rows(app: &App) -> Vec<SettingsRow> {
     rows.push(SettingsRow::VideoBitrateCap(app.settings.video_bitrate_kbps));
     rows.push(SettingsRow::RepairWindow(app.settings.repair_window));
     rows.push(SettingsRow::StreamDebug(app.settings.stream_debug_mode));
-    rows.push(SettingsRow::LatencyTest(app.settings.latency_test_mode));
+    if app.settings.dev_tools {
+        rows.push(SettingsRow::LatencyTest(app.settings.latency_test_mode));
+    }
     if title_id.is_none() {
         rows.push(SettingsRow::RegionBypass);
         rows.push(SettingsRow::RegionBypassEnterIp);
@@ -316,18 +318,21 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
                 }
                 row_index += 1;
                 note(ui, theme, i18n.text("settings-debug-modes"));
-                if checkbox_row(
-                    ui,
-                    selected_index == row_index,
-                    app.settings.latency_test_mode,
-                    i18n.text("settings-latency-test"),
-                ) {
-                    commands.push(
-                        Command::SetLatencyTestMode(!app.settings.latency_test_mode).into(),
-                    );
+                // Only with the hidden dev_tools key (needs the TV-filming setup).
+                if app.settings.dev_tools {
+                    if checkbox_row(
+                        ui,
+                        selected_index == row_index,
+                        app.settings.latency_test_mode,
+                        i18n.text("settings-latency-test"),
+                    ) {
+                        commands.push(
+                            Command::SetLatencyTestMode(!app.settings.latency_test_mode).into(),
+                        );
+                    }
+                    row_index += 1;
+                    note(ui, theme, i18n.text("settings-latency-test-sub"));
                 }
-                row_index += 1;
-                note(ui, theme, i18n.text("settings-latency-test-sub"));
 
                 // ── Network (account-wide, not per game) ──
                 if title_id.is_none() {

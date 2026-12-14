@@ -153,7 +153,7 @@ pub(crate) fn show(
         // Latency test mode: blinking square + stopwatch on button press.
         // The square flips colour on every button-press edge and the readout shows
         // ms from that edge to this frame (client-side input -> present delay).
-        if app.settings.latency_test_mode {
+        if app.settings.latency_test_active() {
             let blink = crate::latency_test::BLINK.load(std::sync::atomic::Ordering::Relaxed);
             let age_ms = crate::latency_test::last_press_age_ms();
 

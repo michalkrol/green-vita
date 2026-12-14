@@ -302,7 +302,7 @@ pub async fn run(mut app: App) -> Result<()> {
         let ui_needed = hold_progress.is_some()
             || ps_hold_hint
             || vita_ime_active
-            || app.settings.latency_test_mode
+            || app.settings.latency_test_active()
             || !matches!(&app.state, AppState::Streaming(s) if !s.paused)
             || app.settings.stream_debug_mode != crate::settings::StreamDebugMode::Off
             || !app

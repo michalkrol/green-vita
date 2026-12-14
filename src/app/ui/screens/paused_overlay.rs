@@ -21,15 +21,22 @@ pub enum Command {
     QuitApp,
 }
 
-pub const MENU_ITEMS: [Command; 7] = [
-    Command::Resume,
-    Command::PressGuideButton,
-    Command::ReconnectStream,
-    Command::Settings,
-    Command::LatencyTest,
-    Command::ExitGame,
-    Command::QuitApp,
-];
+/// The in-stream menu. The latency probe presses the Xbox button six times
+/// and reports only into metrics.csv, so it is listed only with the hidden
+/// `dev_tools` setting.
+pub(crate) fn menu_items(dev_tools: bool) -> Vec<Command> {
+    let mut items = vec![
+        Command::Resume,
+        Command::PressGuideButton,
+        Command::ReconnectStream,
+        Command::Settings,
+    ];
+    if dev_tools {
+        items.push(Command::LatencyTest);
+    }
+    items.extend([Command::ExitGame, Command::QuitApp]);
+    items
+}
 
 /// Row the stall detector focuses when it auto-opens this overlay (Reconnect).
 pub(crate) const STALL_FOCUS_INDEX: usize = 2;
@@ -102,7 +109,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
                 AppState::Streaming(streaming) => streaming.pause_selected,
                 _ => 0,
             };
-            for (index, item) in MENU_ITEMS.iter().copied().enumerate() {
+            for (index, item) in menu_items(app.settings.dev_tools).into_iter().enumerate() {
                 if index > 0 {
                     ui.add_space(6.0);
                 }
@@ -202,22 +209,23 @@ impl App {
         }) else {
             return Ok(());
         };
+        let items = menu_items(self.settings.dev_tools);
         match command {
             InputCommand::MoveUp => {
                 if let AppState::Streaming(streaming) = &mut self.state {
                     streaming.pause_selected =
-                        crate::app::command::move_prev(selected, MENU_ITEMS.len());
+                        crate::app::command::move_prev(selected, items.len());
                 }
             }
             InputCommand::MoveDown => {
                 if let AppState::Streaming(streaming) = &mut self.state {
                     streaming.pause_selected =
-                        crate::app::command::move_next(selected, MENU_ITEMS.len());
+                        crate::app::command::move_next(selected, items.len());
                 }
             }
             InputCommand::MoveLeft | InputCommand::MoveRight => {}
             InputCommand::Confirm => {
-                let command = MENU_ITEMS
+                let command = items
                     .get(selected)
                     .copied()
                     .unwrap_or(Command::ExitGame);
