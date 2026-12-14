@@ -72,6 +72,19 @@ impl RtcWorkerProvider for XboxRtcWorkerProvider {
             eprintln!("negotiated RTX FID map: {fid_map:?}");
             crate::api::streaming::rtc::media::set_negotiated_rtx_ssrc_map(fid_map);
         }
+        // 2026-12-14: High is offered first; record what the sender chose.
+        let profile = sdp::negotiated_h264_profile_level_id(&answer);
+        let name = match profile.as_deref().map(|p| &p[..2.min(p.len())]) {
+            Some("64") => "High",
+            Some("4d") => "Main",
+            Some("42") => "Baseline",
+            _ => "?",
+        };
+        eprintln!("negotiated H.264 profile: {name} ({profile:?})");
+        crate::streaming::video::drain::note_session_fact(format!(
+            "h264 profile {name} {}",
+            profile.as_deref().unwrap_or("-")
+        ));
         Ok(answer)
     }
 }

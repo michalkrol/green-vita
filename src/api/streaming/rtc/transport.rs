@@ -343,13 +343,12 @@ impl RtcTransport {
             match self.datagrams.try_recv() {
                 Ok(datagram) => {
                     // TWCC socket-arrival stapling: tag video-RTP datagrams
-                    // (our negotiated PTs 102/112 — deterministic offer,
-                    // echoed in every archived answer) with their capture
-                    // instant. Popped by rtp::take_twcc_arrival at the
+                    // (our offered video PTs: High 100/101, Main 102/112)
+                    // with their capture instant. Popped by rtp::take_twcc_arrival at the
                     // recorder site.
                     if datagram.data.len() >= 4
                         && datagram.data[0] >> 6 == 2
-                        && matches!(datagram.data[1] & 0x7F, 102 | 112)
+                        && matches!(datagram.data[1] & 0x7F, 100 | 101 | 102 | 112)
                     {
                         let seq = u16::from_be_bytes([datagram.data[2], datagram.data[3]]);
                         crate::api::streaming::rtc::rtp::offer_twcc_arrival(seq, datagram.at_us);

@@ -22,6 +22,37 @@ pub(super) fn extract_extmap_id(sdp: &str, uri: &str) -> Option<u8> {
     None
 }
 
+/// The H.264 `profile-level-id` of the answer's first video payload type
+/// (the one the sender will use), e.g. "4d002a" (Main) or "64002a" (High).
+pub fn negotiated_h264_profile_level_id(sdp: &str) -> Option<String> {
+    let mut first_pt: Option<String> = None;
+    let mut in_video = false;
+    for line in sdp.lines() {
+        let line = line.trim_end_matches('\r');
+        if let Some(rest) = line.strip_prefix("m=") {
+            in_video = rest.starts_with("video ");
+            if in_video {
+                first_pt = rest.split_whitespace().nth(3).map(str::to_owned);
+            }
+            continue;
+        }
+        if !in_video {
+            continue;
+        }
+        let Some(pt) = first_pt.as_deref() else { continue };
+        if let Some(rest) = line.strip_prefix("a=fmtp:")
+            && let Some((line_pt, params)) = rest.split_once(' ')
+            && line_pt == pt
+        {
+            return params
+                .split(';')
+                .find_map(|param| param.trim().strip_prefix("profile-level-id="))
+                .map(str::to_ascii_lowercase);
+        }
+    }
+    None
+}
+
 /// S5b: parses the ANSWER SDP for negotiated RTX payload types and their
 /// associated primary H.264 payload types (via `a=fmtp:<rtx-pt> apt=<pt>`).
 /// Returns RTX PT -> primary PT. The console may renumber payload types, so
@@ -352,5 +383,22 @@ mod extmap_tests {
         );
         // Pre-2a shape: no extmap lines at all -> None (NOT id 0).
         assert_eq!(extract_extmap_id("m=video 9 UDP/TLS/RTP/SAVPF 102\r\n", "http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time"), None);
+    }
+
+    #[test]
+    fn reads_the_profile_of_the_first_video_payload_type() {
+        let answer = concat!(
+            "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n",
+            "a=fmtp:111 minptime=10\r\n",
+            "m=video 9 UDP/TLS/RTP/SAVPF 102 112\r\n",
+            "a=rtpmap:102 H264/90000\r\n",
+            "a=fmtp:112 apt=102\r\n",
+            "a=fmtp:102 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=4D002A\r\n",
+        );
+        assert_eq!(
+            super::negotiated_h264_profile_level_id(answer).as_deref(),
+            Some("4d002a")
+        );
+        assert_eq!(super::negotiated_h264_profile_level_id("m=audio 9 X 111\r\n"), None);
     }
 }

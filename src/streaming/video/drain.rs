@@ -232,11 +232,37 @@ pub(crate) fn begin_session() {
     DRAIN_KEYFRAME_REQUEST.store(false, Ordering::Relaxed);
     super::rtx_timing::begin_session(crate::pipeline::media::assembler::repair_policy().base_us);
     if let Ok(mut log) = LOG.lock() {
+        let lines = PENDING_NOTES
+            .lock()
+            .map(|mut pending| std::mem::take(&mut *pending))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|line| format!("t_ms=0 {line}"))
+            .collect();
         *log = Some(DrainLog {
             started_at: Instant::now(),
-            lines: Vec::new(),
+            lines,
             dropped: 0,
         });
+    }
+}
+
+/// Session facts known before the log may be open (e.g. the negotiated
+/// codec from the SDP answer).
+static PENDING_NOTES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Logs `line` now if a session log is open, else at the next
+/// `begin_session`.
+pub(crate) fn note_session_fact(line: String) {
+    if let Ok(mut log) = LOG.lock()
+        && let Some(log) = log.as_mut()
+    {
+        let t_ms = log.started_at.elapsed().as_millis();
+        log.lines.push(format!("t_ms={t_ms} {line}"));
+        return;
+    }
+    if let Ok(mut pending) = PENDING_NOTES.lock() {
+        pending.push(line);
     }
 }
 
