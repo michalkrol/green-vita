@@ -15,17 +15,16 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-const KEYFRAME_REQUEST_COOLDOWN: Duration = Duration::from_millis(300);
 /// 0.5.23: set while the picture is frozen waiting for an IDR; the next
-/// keyframe request then uses `KEYFRAME_REQUEST_COOLDOWN` even in a storm.
+/// keyframe request skips the storm cooldown (pipeline::keyframe).
 pub(crate) static KEYFRAME_URGENT: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 /// 0.5.25: when the last IDR arrived (set by the video RTP stream).
 pub(crate) static LAST_IDR_AT: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
-/// 0.5.25: the console answers a keyframe request sent within ~190 ms of an
-/// IDR's arrival ~1.08 s late (three times in the 0.5.24 session; 249 ms
-/// and later: 40-150 ms). Such requests are held until this age instead.
-pub(crate) const KEYFRAME_AFTER_IDR_HOLDOFF_MS: u128 = 280;
+/// 0.5.25: requests younger than this after an IDR are held (the console
+/// answers them ~1.08 s late); see pipeline::keyframe.
+pub(crate) const KEYFRAME_AFTER_IDR_HOLDOFF_MS: u128 =
+    crate::pipeline::keyframe::AFTER_IDR_HOLDOFF_MS;
 
 pub(crate) fn last_idr_age_ms() -> Option<u128> {
     LAST_IDR_AT
@@ -34,11 +33,6 @@ pub(crate) fn last_idr_age_ms() -> Option<u128> {
         .and_then(|at| *at)
         .map(|at| at.elapsed().as_millis())
 }
-/// Sustained keyframe demand means recovery is failing; spamming PLI/IDR requests
-/// every 300 ms overloads the console encoder and deepens its backlog.
-const KEYFRAME_STORM_WINDOW: Duration = Duration::from_secs(4);
-const KEYFRAME_STORM_THRESHOLD: usize = 3;
-const KEYFRAME_STORM_COOLDOWN: Duration = Duration::from_millis(2000);
 const INITIAL_VIDEO_GRACE: Duration = Duration::from_millis(500);
 const INITIAL_VIDEO_KEYFRAME_INTERVAL: Duration = Duration::from_millis(500);
 
@@ -80,12 +74,7 @@ pub(crate) struct RtcSession<B: RtcSessionBackend> {
     pub connection_state: RTCPeerConnectionState,
     pub(crate) video: VideoReceiver,
     pub(crate) audio: AudioReceiver,
-    last_keyframe_request: Option<Instant>,
-    recent_keyframe_requests: Vec<Instant>,
-    /// 0.5.25: a request held back by `KEYFRAME_AFTER_IDR_HOLDOFF_MS`.
-    keyframe_deferred: bool,
-    keyframe_deferred_urgent: bool,
-    keyframe_deferred_at: Option<Instant>,
+    keyframe_gate: crate::pipeline::keyframe::KeyframeGate,
     initial_video_watchdog_started_at: Option<Instant>,
     last_initial_video_keyframe_request: Option<Instant>,
     pub status: String,
@@ -129,11 +118,7 @@ impl<B: RtcSessionBackend> RtcSession<B> {
             connection_state: RTCPeerConnectionState::New,
             video,
             audio: AudioReceiver::new(config.audio_sample_rate, config.audio_payload_type),
-            last_keyframe_request: None,
-            recent_keyframe_requests: Vec::new(),
-            keyframe_deferred: false,
-            keyframe_deferred_urgent: false,
-            keyframe_deferred_at: None,
+            keyframe_gate: Default::default(),
             initial_video_watchdog_started_at: None,
             last_initial_video_keyframe_request: None,
             status: "Negotiating WebRTC connection".to_owned(),
@@ -314,65 +299,28 @@ impl<B: RtcSessionBackend> RtcSession<B> {
     }
 
     fn request_keyframe(&mut self, requested: bool, now: Instant) {
-        // A held request is void once a newer IDR has arrived since it was held.
-        if let Some(held_at) = self.keyframe_deferred_at
-            && last_idr_age_ms().is_some_and(|age| age < now.duration_since(held_at).as_millis())
-        {
-            self.keyframe_deferred = false;
-            self.keyframe_deferred_urgent = false;
-            self.keyframe_deferred_at = None;
-        }
-        let urgent = KEYFRAME_URGENT.swap(false, Ordering::Relaxed) || self.keyframe_deferred_urgent;
-        let requested = requested || self.keyframe_deferred;
-        if !requested {
-            return;
-        }
-        if let Some(age_ms) = last_idr_age_ms()
-            && age_ms < KEYFRAME_AFTER_IDR_HOLDOFF_MS
-        {
-            if !self.keyframe_deferred {
-                crate::streaming::video::drain::note(|| {
-                    format!("kf request held: last idr {age_ms}ms ago")
-                });
+        use crate::pipeline::keyframe::Verdict;
+        use crate::streaming::video::metrics::METRICS;
+        let urgent = KEYFRAME_URGENT.swap(false, Ordering::Relaxed);
+        match self.keyframe_gate.poll(now, requested, urgent, last_idr_age_ms()) {
+            Verdict::Held {
+                newly: true,
+                idr_age_ms,
+            } => crate::streaming::video::drain::note(|| {
+                format!("kf request held: last idr {idr_age_ms}ms ago")
+            }),
+            Verdict::Send { urgent_in_storm } => {
+                if urgent_in_storm {
+                    METRICS.kf_urgent.fetch_add(1, Ordering::Relaxed);
+                }
+                // Perf-plan stage 0 probe: keyframe requests actually sent.
+                METRICS.kf_req.fetch_add(1, Ordering::Relaxed);
+                // Only the RTCP PLI (0.5.10): the control channel's
+                // `videoKeyframeRequested` sent alongside got some requests
+                // answered twice (1.3-1.4 IDRs per request).
+                self.video.request_keyframe(&mut self.peer);
             }
-            self.keyframe_deferred = true;
-            self.keyframe_deferred_urgent = urgent;
-            self.keyframe_deferred_at.get_or_insert(now);
-            return;
+            _ => {}
         }
-        self.keyframe_deferred = false;
-        self.keyframe_deferred_urgent = false;
-        self.keyframe_deferred_at = None;
-        self.recent_keyframe_requests
-            .retain(|at| now.duration_since(*at) < KEYFRAME_STORM_WINDOW);
-        let storm = self.recent_keyframe_requests.len() >= KEYFRAME_STORM_THRESHOLD;
-        let cooldown = if storm && !urgent {
-            KEYFRAME_STORM_COOLDOWN
-        } else {
-            KEYFRAME_REQUEST_COOLDOWN
-        };
-        let cooldown_elapsed = self.last_keyframe_request.is_none_or(|requested_at| {
-            now.duration_since(requested_at) >= cooldown
-        });
-        if !cooldown_elapsed {
-            return;
-        }
-
-        if storm && urgent {
-            crate::streaming::video::metrics::METRICS
-                .kf_urgent
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        }
-        self.recent_keyframe_requests.push(now);
-        self.last_keyframe_request = Some(now);
-        // Perf-plan stage 0 probe: count keyframe requests actually sent
-        // (after the cooldown gate), so IDRs-per-request can be computed.
-        crate::streaming::video::metrics::METRICS
-            .kf_req
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        // Only the RTCP PLI (0.5.10): the control channel's
-        // `videoKeyframeRequested` sent alongside got some requests answered
-        // twice (1.3-1.4 IDRs per request). The browser client sends PLI only.
-        self.video.request_keyframe(&mut self.peer);
     }
 }
