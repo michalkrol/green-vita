@@ -14,11 +14,11 @@ menu-logout = Logga ut från Microsoft
 
 settings-cloud = Moln
 settings-home = Hem
-settings-locale = Språk/region
-settings-game = Spelinställningar
-settings-swap-shoulders-triggers = Byt L1/L2 och R1/R2
-settings-front-touch-auxiliary-buttons = Använd främre pekskärmen för L2/R2/L3/R3 i stället för mus
-settings-rear-touch-enabled = Aktivera bakre pekskärmskontroller
+settings-locale = Språk
+settings-game = Det här spelet
+settings-swap-shoulders-triggers = Byt axelknappar och avtryckare
+settings-front-touch-auxiliary-buttons = Främre pekskärm för L2/R2/L3/R3
+settings-rear-touch-enabled = Bakre pekyta för L2/R2/L3/R3
 settings-cloud-host = Molnvärd: { $host }
 settings-home-host = Hemvärd: { $host }
 action-back = Tillbaka
@@ -27,8 +27,6 @@ mode-select-cloud-subtitle = Spel via Xbox Cloud Gaming
 mode-select-home-subtitle = Inte implementerat ännu — använd xVita så länge
 
 paused-resume = Tillbaka till spelet
-paused-xbox-button = Xbox-knapp
-paused-exit-game = Avsluta spel
 
 streaming-hold-back = Håll Back för att öppna snabbmenyn
 connecting-cancel = Tryck på Cirkel för att avbryta
@@ -92,3 +90,35 @@ error-class-network = Nätverksanslutningen misslyckades — kontrollera Wi-Fi-a
 
 paused-reconnect = Återanslut strömmen
 stalled-banner = Strömmen stannade vid inaktivitet — konsolen slutade skicka video. Återuppta kan återställa den; annars återanslut.
+paused-xbox-guide = Xbox-guide
+paused-latency-test = Latenstest
+paused-exit-stream = Avsluta stream
+paused-quit-app = Avsluta appen (LiveArea)
+paused-hint-view = Håll View = meny
+paused-hint-ps = PS tryck = guide · PS håll = Vita-meny
+streaming-ps-hold-hint = Håll för PS-hem
+net-cap-advice = Nätverkstest: { $mbps } Mbit/s, { $rtt } ms RTT — föreslagen gräns: { $kbps } kbit/s
+net-cap-apply = Använd gräns
+net-cap-dismiss = Stäng
+settings-swap-shoulders-global = Byt axelknappar och avtryckare (alla spel)
+settings-swap-shoulders-sub = L/R fungerar som LT/RT och pekzonerna för L2/R2 som LB/RB.
+settings-rear-touch-sub = Zonerna på den bakre pekytan trycker L2/R2/L3/R3. Stäng av om du håller i baksidan.
+settings-front-touch-sub = Skärmens zoner trycker L2/R2/L3/R3 i stället för att fungera som pekare i spelet.
+settings-ps-button-capture = Fånga PS-knappen
+settings-ps-button-capture-sub = Tryck = Xbox-guide. Håll, släpp och tryck igen = Vitas hemskärm; fortsätt hålla = snabbmeny. Av = PS-knappen fungerar som vanligt.
+settings-section-controls = Kontroller
+settings-section-video = Video
+settings-video-bitrate-cap = Bithastighetsgräns: { $kbps } kbit/s
+settings-video-bitrate-nocap = Bithastighetsgräns: ingen
+settings-bitrate = Övre gräns för videoströmmen (Vänster/Höger för att ändra). Sänk den om bilden bryts upp på svagt wifi; skärmen är 960x544, över ~5000 kbit/s ger lite. Gäller från nästa stream.
+settings-repair-window-auto = Förlustreparation: Auto
+settings-repair-window-off = Förlustreparation: Av
+settings-repair-window = Auto håller kort kvar en skadad bild (upp till ~45 ms) medan förlorade paket skickas om, bara om de hinner fram på din anslutning. Av visar skadan direkt och väntar på nästa nyckelbild.
+settings-section-diagnostics = Diagnostik
+settings-debug-off = Felsökningsöverlägg: Av
+settings-debug-minimal = Felsökningsöverlägg: FPS + bithastighet
+settings-debug-full = Felsökningsöverlägg: Fullständigt
+settings-debug-modes = Live-statistik över bilden. Medan ett överlägg är på använder strömmen standardvisningen (ungefär en bild, ~17 ms, mer fördröjning); gäller från nästa stream.
+settings-latency-test = Latenstest
+settings-latency-test-sub = Visar en blinkande ruta och ett stoppur för att filma Vitan bredvid tv:n och mäta fördröjningen.
+settings-section-about = Om

@@ -14,11 +14,11 @@ menu-logout = Microsoft からサインアウト
 
 settings-cloud = クラウド
 settings-home = ホーム
-settings-locale = 言語/地域
-settings-game = ゲーム設定
-settings-swap-shoulders-triggers = L1/L2 と R1/R2 を入れ替え
-settings-front-touch-auxiliary-buttons = 前面タッチをマウスではなくL2/R2/L3/R3に使用
-settings-rear-touch-enabled = 背面タッチ操作を有効にする
+settings-locale = 言語
+settings-game = このゲーム
+settings-swap-shoulders-triggers = バンパーとトリガーを入れ替え
+settings-front-touch-auxiliary-buttons = 前面タッチでL2/R2/L3/R3
+settings-rear-touch-enabled = 背面タッチでL2/R2/L3/R3
 settings-cloud-host = クラウドホスト: { $host }
 settings-home-host = ホームホスト: { $host }
 action-back = 戻る
@@ -27,8 +27,6 @@ mode-select-cloud-subtitle = Xbox Cloud Gaming でゲームをプレイ
 mode-select-home-subtitle = 未実装です。当面は xVita を使用してください
 
 paused-resume = ゲームに戻る
-paused-xbox-button = Xbox ボタン
-paused-exit-game = ゲームを終了
 
 streaming-hold-back = Back を長押ししてクイックメニューを開く
 connecting-cancel = キャンセルするには○を押してください
@@ -92,3 +90,35 @@ error-class-network = ネットワーク接続に失敗しました — Wi-Fi �
 
 paused-reconnect = ストリームを再接続
 stalled-banner = アイドル中にストリームが停止しました — 本体が映像を送信していません。「再開」で復帰する場合もあります。しなければ再接続してください。
+paused-xbox-guide = Xboxガイド
+paused-latency-test = 遅延テスト
+paused-exit-stream = ストリームを終了
+paused-quit-app = アプリを終了（LiveArea）
+paused-hint-view = View長押し = メニュー
+paused-hint-ps = PS短押し = ガイド · PS長押し = Vitaメニュー
+streaming-ps-hold-hint = 長押しでPSホームへ
+net-cap-advice = 回線チェック: { $mbps } Mbps、RTT { $rtt } ms — 推奨上限: { $kbps } kbps
+net-cap-apply = 上限を適用
+net-cap-dismiss = 閉じる
+settings-swap-shoulders-global = バンパーとトリガーを入れ替え（全ゲーム）
+settings-swap-shoulders-sub = L/RがLT/RTとして、L2/R2のタッチ領域がLB/RBとして働きます。
+settings-rear-touch-sub = 背面タッチパッドの領域でL2/R2/L3/R3を押します。背面を握る場合はオフにしてください。
+settings-front-touch-sub = 画面の領域が、ゲーム用のタッチポインターではなくL2/R2/L3/R3として働きます。
+settings-ps-button-capture = PSボタンを取得
+settings-ps-button-capture-sub = 短押し = Xboxガイド。長押しして離し、もう一度押す = Vitaのホーム画面。押し続ける = クイックメニュー。オフ = PSボタンは通常どおり動作します。
+settings-section-controls = 操作
+settings-section-video = ビデオ
+settings-video-bitrate-cap = ビットレート上限: { $kbps } kbps
+settings-video-bitrate-nocap = ビットレート上限: なし
+settings-bitrate = 映像ストリームの上限（左右で変更）。弱いWi-Fiで映像が崩れる場合は下げてください。画面は960x544なので、約5000 kbps以上はあまり変わりません。次のストリームから適用。
+settings-repair-window-auto = 欠損修復: 自動
+settings-repair-window-off = 欠損修復: オフ
+settings-repair-window = 自動は、失われたパケットが再送される間、破損したフレームを少しだけ（最大約45 ms）保持します。接続上で再送が間に合う場合のみです。オフは破損をすぐに表示し、次のキーフレームを待ちます。
+settings-section-diagnostics = 診断
+settings-debug-off = デバッグ表示: オフ
+settings-debug-minimal = デバッグ表示: FPS + ビットレート
+settings-debug-full = デバッグ表示: すべて
+settings-debug-modes = 映像の上にリアルタイム統計を表示します。表示中は標準の描画経路を使うため、遅延が約1フレーム（約17 ms）増えます。次のストリームから適用。
+settings-latency-test = 遅延テスト
+settings-latency-test-sub = テレビの横でVitaを撮影して遅延を測るため、点滅する四角とストップウォッチを表示します。
+settings-section-about = 情報

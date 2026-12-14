@@ -14,11 +14,11 @@ menu-logout = Microsoft에서 로그아웃
 
 settings-cloud = 클라우드
 settings-home = 홈
-settings-locale = 언어/지역
-settings-game = 게임 설정
-settings-swap-shoulders-triggers = L1/L2 및 R1/R2 바꾸기
-settings-front-touch-auxiliary-buttons = 전면 터치를 마우스 대신 L2/R2/L3/R3로 사용
-settings-rear-touch-enabled = 후면 터치 조작 활성화
+settings-locale = 언어
+settings-game = 이 게임
+settings-swap-shoulders-triggers = 범퍼와 트리거 바꾸기
+settings-front-touch-auxiliary-buttons = 전면 터치로 L2/R2/L3/R3
+settings-rear-touch-enabled = 후면 터치로 L2/R2/L3/R3
 settings-cloud-host = 클라우드 호스트: { $host }
 settings-home-host = 홈 호스트: { $host }
 action-back = 뒤로
@@ -27,8 +27,6 @@ mode-select-cloud-subtitle = Xbox 클라우드 게이밍으로 플레이
 mode-select-home-subtitle = 아직 구현되지 않았습니다. 당분간 xVita를 사용하세요
 
 paused-resume = 게임으로 돌아가기
-paused-xbox-button = Xbox 버튼
-paused-exit-game = 게임 종료
 
 streaming-hold-back = 빠른 메뉴를 열려면 Back을 길게 누르세요
 connecting-cancel = 취소하려면 Circle을 누르세요
@@ -92,3 +90,35 @@ error-class-network = 네트워크 연결에 실패했습니다 — Wi-Fi 연결
 
 paused-reconnect = 스트림 다시 연결
 stalled-banner = 대기 중 스트림이 중단되었습니다 — 콘솔이 영상 전송을 중지했습니다. 다시 시작으로 복구될 수 있으며, 안 되면 다시 연결하세요.
+paused-xbox-guide = Xbox 가이드
+paused-latency-test = 지연 테스트
+paused-exit-stream = 스트림 종료
+paused-quit-app = 앱 종료 (LiveArea)
+paused-hint-view = View 길게 = 메뉴
+paused-hint-ps = PS 짧게 = 가이드 · PS 길게 = Vita 메뉴
+streaming-ps-hold-hint = 길게 눌러 PS 홈으로
+net-cap-advice = 연결 확인: { $mbps } Mbps, RTT { $rtt } ms — 권장 상한: { $kbps } kbps
+net-cap-apply = 상한 적용
+net-cap-dismiss = 닫기
+settings-swap-shoulders-global = 범퍼와 트리거 바꾸기 (모든 게임)
+settings-swap-shoulders-sub = L/R이 LT/RT로, L2/R2 터치 영역이 LB/RB로 동작합니다.
+settings-rear-touch-sub = 후면 터치패드 영역이 L2/R2/L3/R3를 누릅니다. 뒷면을 잡고 플레이한다면 끄세요.
+settings-front-touch-sub = 화면 영역이 게임의 터치 포인터 대신 L2/R2/L3/R3를 누릅니다.
+settings-ps-button-capture = PS 버튼 가로채기
+settings-ps-button-capture-sub = 짧게 = Xbox 가이드. 길게 누른 뒤 떼고 다시 누르기 = Vita 홈 화면, 계속 누르기 = 빠른 메뉴. 끄기 = PS 버튼이 평소처럼 동작합니다.
+settings-section-controls = 조작
+settings-section-video = 비디오
+settings-video-bitrate-cap = 비트레이트 상한: { $kbps } kbps
+settings-video-bitrate-nocap = 비트레이트 상한: 없음
+settings-bitrate = 비디오 스트림의 상한입니다(좌/우로 변경). 약한 Wi-Fi에서 화면이 깨지면 낮추세요. 화면이 960x544라 약 5000 kbps 이상은 효과가 적습니다. 다음 스트림부터 적용됩니다.
+settings-repair-window-auto = 손실 복구: 자동
+settings-repair-window-off = 손실 복구: 끄기
+settings-repair-window = 자동은 손실된 패킷이 재전송되는 동안 손상된 프레임을 잠깐(최대 약 45 ms) 붙잡아 둡니다. 연결에서 재전송이 제때 도착할 때만 동작합니다. 끄기는 손상을 바로 보여 주고 다음 키프레임을 기다립니다.
+settings-section-diagnostics = 진단
+settings-debug-off = 디버그 오버레이: 끄기
+settings-debug-minimal = 디버그 오버레이: FPS + 비트레이트
+settings-debug-full = 디버그 오버레이: 전체
+settings-debug-modes = 화면 위에 실시간 통계를 표시합니다. 오버레이가 켜져 있으면 기본 표시 경로를 사용해 지연이 약 1프레임(약 17 ms) 늘어납니다. 다음 스트림부터 적용됩니다.
+settings-latency-test = 지연 테스트
+settings-latency-test-sub = TV 옆에서 Vita를 촬영해 지연을 측정할 수 있도록 깜박이는 사각형과 스톱워치를 표시합니다.
+settings-section-about = 정보

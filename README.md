@@ -71,7 +71,7 @@ All settings are saved in `ux0:data/xcloud-rust/settings.json`.
 | | Rear touch for L2/R2/L3/R3 | The rear touchpad's zones press L2/R2/L3/R3. Turn off if you grip the back. |
 | | Front touch for L2/R2/L3/R3 | The front screen's zones press those buttons instead of acting as a touch pointer. |
 | Controls | Swap bumpers and triggers (all games) | The same swap for every stream, home included. |
-| | Capture PS button | Tap = Xbox button, hold = in-stream menu. Off = the PS button behaves as usual. |
+| | Capture PS button | Tap = Xbox guide. Hold, release and press again = Vita home screen; keep holding = Quick Menu. Off = the PS button behaves as usual. (The in-stream menu is View held.) |
 | Video | Bitrate cap | Upper limit for the video stream, 500-8000 kbps or none (Left/Right to change). Lower it if the picture breaks up on weak Wi-Fi. Next stream. |
 | | Loss repair: Auto / Off | Auto briefly holds a damaged frame (up to ~45 ms) while lost packets are resent, only when resends arrive in time on your connection; Off shows the damage and waits for a keyframe. Live. |
 | Diagnostics | Debug overlay: Off / FPS + bitrate / Full | Live statistics over the picture. While on, the stream uses the standard display path (~1 frame more latency). Next stream. |

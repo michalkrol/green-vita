@@ -14,11 +14,11 @@ menu-logout = Wyloguj z Microsoft
 
 settings-cloud = Chmura
 settings-home = Dom
-settings-locale = Język/region
-settings-game = Ustawienia gry
-settings-swap-shoulders-triggers = Zamień L1/L2 i R1/R2
-settings-front-touch-auxiliary-buttons = Użyj przedniego ekranu dla L2/R2/L3/R3 zamiast myszy
-settings-rear-touch-enabled = Włącz sterowanie tylnym panelem dotykowym
+settings-locale = Język
+settings-game = Ta gra
+settings-swap-shoulders-triggers = Zamień przyciski ramion i spusty
+settings-front-touch-auxiliary-buttons = Przedni ekran dla L2/R2/L3/R3
+settings-rear-touch-enabled = Tylny panel dla L2/R2/L3/R3
 settings-cloud-host = Host chmury: { $host }
 settings-home-host = Host domowy: { $host }
 action-back = Wstecz
@@ -27,8 +27,6 @@ mode-select-cloud-subtitle = Gry przez Xbox Cloud Gaming
 mode-select-home-subtitle = Jeszcze nie zaimplementowano — na razie użyj xVita
 
 paused-resume = Wróć do gry
-paused-xbox-button = Przycisk Xbox
-paused-exit-game = Wyjdź z gry
 
 streaming-hold-back = Przytrzymaj Back, aby otworzyć szybkie menu
 connecting-cancel = Naciśnij Kółko, aby anulować
@@ -92,3 +90,35 @@ error-class-network = Połączenie sieciowe nie powiodło się — sprawdź poł
 
 paused-reconnect = Połącz strumień ponownie
 stalled-banner = Strumień zatrzymany po bezczynności — konsola przestała wysyłać obraz. „Wznów“ może go przywrócić; w przeciwnym razie połącz ponownie.
+paused-xbox-guide = Przewodnik Xbox
+paused-latency-test = Test opóźnienia
+paused-exit-stream = Zakończ stream
+paused-quit-app = Zamknij aplikację (LiveArea)
+paused-hint-view = Przytrzymaj View = menu
+paused-hint-ps = PS krótko = przewodnik · PS przytrzymaj = menu Vity
+streaming-ps-hold-hint = Przytrzymaj, aby wyjść do ekranu PS
+net-cap-advice = Test łącza: { $mbps } Mb/s, { $rtt } ms RTT — sugerowany limit: { $kbps } kb/s
+net-cap-apply = Zastosuj limit
+net-cap-dismiss = Odrzuć
+settings-swap-shoulders-global = Zamień przyciski ramion i spusty (wszystkie gry)
+settings-swap-shoulders-sub = L/R działają jak LT/RT, a strefy dotykowe L2/R2 jak LB/RB.
+settings-rear-touch-sub = Strefy tylnego panelu dotykowego naciskają L2/R2/L3/R3. Wyłącz, jeśli trzymasz konsolę za tył.
+settings-front-touch-sub = Strefy ekranu naciskają L2/R2/L3/R3 zamiast działać jak wskaźnik dotykowy w grze.
+settings-ps-button-capture = Przechwytuj przycisk PS
+settings-ps-button-capture-sub = Dotknięcie = przewodnik Xbox. Przytrzymaj, puść i naciśnij ponownie = ekran główny Vity; trzymaj dłużej = szybkie menu. Wyłączone = przycisk PS działa jak zwykle.
+settings-section-controls = Sterowanie
+settings-section-video = Wideo
+settings-video-bitrate-cap = Limit bitrate: { $kbps } kb/s
+settings-video-bitrate-nocap = Limit bitrate: brak
+settings-bitrate = Górny limit strumienia wideo (Lewo/Prawo, aby zmienić). Obniż, jeśli obraz się rozpada przy słabym Wi-Fi; ekran ma 960x544, powyżej ~5000 kb/s zysk jest niewielki. Działa od następnego streamu.
+settings-repair-window-auto = Naprawa strat: Auto
+settings-repair-window-off = Naprawa strat: Wyłączona
+settings-repair-window = Auto na chwilę wstrzymuje uszkodzoną klatkę (do ~45 ms), aż utracone pakiety zostaną wysłane ponownie, ale tylko jeśli docierają na czas przy Twoim połączeniu. Wyłączona pokazuje uszkodzenia od razu i czeka na następną klatkę kluczową.
+settings-section-diagnostics = Diagnostyka
+settings-debug-off = Nakładka debugowania: Wyłączona
+settings-debug-minimal = Nakładka debugowania: FPS + bitrate
+settings-debug-full = Nakładka debugowania: Pełna
+settings-debug-modes = Statystyki na żywo na obrazie. Gdy nakładka jest włączona, stream używa standardowego wyświetlania (ok. jedna klatka, ~17 ms, większe opóźnienie); działa od następnego streamu.
+settings-latency-test = Test opóźnienia
+settings-latency-test-sub = Pokazuje migający kwadrat i stoper, aby nagrać Vitę obok telewizora i zmierzyć opóźnienie.
+settings-section-about = Informacje

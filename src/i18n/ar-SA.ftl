@@ -14,11 +14,11 @@ menu-logout = تسجيل الخروج من Microsoft
 
 settings-cloud = السحابة
 settings-home = المنزل
-settings-locale = اللغة/المنطقة
-settings-game = إعدادات اللعبة
-settings-swap-shoulders-triggers = تبديل L1/L2 و R1/R2
-settings-front-touch-auxiliary-buttons = استخدام اللمس الأمامي لـ L2/R2/L3/R3 بدلاً من الماوس
-settings-rear-touch-enabled = تمكين عناصر التحكم باللمس الخلفي
+settings-locale = اللغة
+settings-game = هذه اللعبة
+settings-swap-shoulders-triggers = تبديل الأزرار الكتفية والزنادات
+settings-front-touch-auxiliary-buttons = اللمس الأمامي لـ L2/R2/L3/R3
+settings-rear-touch-enabled = اللمس الخلفي لـ L2/R2/L3/R3
 settings-cloud-host = مضيف السحابة: { $host }
 settings-home-host = المضيف المنزلي: { $host }
 action-back = رجوع
@@ -27,8 +27,6 @@ mode-select-cloud-subtitle = ألعاب عبر Xbox Cloud Gaming
 mode-select-home-subtitle = غير منفذ بعد — استخدم xVita في الوقت الحالي
 
 paused-resume = العودة إلى اللعبة
-paused-xbox-button = زر Xbox
-paused-exit-game = الخروج من اللعبة
 
 streaming-hold-back = اضغط مطولًا على Back لفتح القائمة السريعة
 connecting-cancel = اضغط دائرة للإلغاء
@@ -92,3 +90,35 @@ error-class-network = فشل الاتصال بالشبكة — تحقق من ا�
 
 paused-reconnect = إعادة اتصال البث
 stalled-banner = توقف البث أثناء الخمول — توقفت وحدة التحكم عن إرسال الفيديو. قد يستعيده «استئناف»؛ وإلا فأعد الاتصال.
+paused-xbox-guide = دليل Xbox
+paused-latency-test = اختبار التأخير
+paused-exit-stream = إنهاء البث
+paused-quit-app = إغلاق التطبيق (LiveArea)
+paused-hint-view = اضغط View مطولًا = القائمة
+paused-hint-ps = PS نقرة = الدليل · PS ضغط مطول = قائمة Vita
+streaming-ps-hold-hint = اضغط مطولًا للعودة إلى شاشة PS الرئيسية
+net-cap-advice = فحص الاتصال: { $mbps } ميغابت/ث، { $rtt } مللي ث RTT — الحد المقترح: { $kbps } كيلوبت/ث
+net-cap-apply = تطبيق الحد
+net-cap-dismiss = تجاهل
+settings-swap-shoulders-global = تبديل الأزرار الكتفية والزنادات (كل الألعاب)
+settings-swap-shoulders-sub = يعمل L/R كـ LT/RT، وتعمل مناطق اللمس لـ L2/R2 كـ LB/RB.
+settings-rear-touch-sub = تضغط مناطق لوحة اللمس الخلفية على L2/R2/L3/R3. أوقفه إذا كنت تمسك الجهاز من الخلف.
+settings-front-touch-sub = تضغط مناطق الشاشة على L2/R2/L3/R3 بدلًا من العمل كمؤشر لمس في اللعبة.
+settings-ps-button-capture = التقاط زر PS
+settings-ps-button-capture-sub = نقرة = دليل Xbox. ضغط مطول ثم ترك ثم ضغط مرة أخرى = شاشة Vita الرئيسية؛ الاستمرار في الضغط = القائمة السريعة. إيقاف = يعمل زر PS كالمعتاد.
+settings-section-controls = التحكم
+settings-section-video = الفيديو
+settings-video-bitrate-cap = حد معدل البت: { $kbps } كيلوبت/ث
+settings-video-bitrate-nocap = حد معدل البت: بلا
+settings-bitrate = الحد الأعلى لبث الفيديو (يسار/يمين للتغيير). اخفضه إذا تكسّرت الصورة على Wi-Fi ضعيف؛ الشاشة 960x544، وفوق ~5000 كيلوبت/ث الفائدة قليلة. يُطبَّق من البث التالي.
+settings-repair-window-auto = إصلاح الفقد: تلقائي
+settings-repair-window-off = إصلاح الفقد: إيقاف
+settings-repair-window = يحتفظ الوضع التلقائي بالإطار التالف لحظة (حتى ~45 مللي ث) أثناء إعادة إرسال الحزم المفقودة، فقط إذا وصلت في الوقت المناسب على اتصالك. الإيقاف يعرض التلف فورًا وينتظر الإطار الرئيسي التالي.
+settings-section-diagnostics = التشخيص
+settings-debug-off = طبقة التصحيح: إيقاف
+settings-debug-minimal = طبقة التصحيح: FPS + معدل البت
+settings-debug-full = طبقة التصحيح: كاملة
+settings-debug-modes = إحصاءات مباشرة فوق الصورة. أثناء تشغيل الطبقة يستخدم البث مسار العرض العادي (نحو إطار واحد، ~17 مللي ث، تأخير إضافي)؛ يُطبَّق من البث التالي.
+settings-latency-test = اختبار التأخير
+settings-latency-test-sub = يعرض مربعًا وامضًا وساعة إيقاف لتصوير Vita بجانب التلفاز وقياس التأخير.
+settings-section-about = حول

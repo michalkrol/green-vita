@@ -14,11 +14,11 @@ menu-logout = Выйти из Microsoft
 
 settings-cloud = Облако
 settings-home = Дом
-settings-locale = Язык/регион
-settings-game = Настройки игры
-settings-swap-shoulders-triggers = Поменять L1/L2 и R1/R2
-settings-front-touch-auxiliary-buttons = Использовать передний экран для L2/R2/L3/R3 вместо мыши
-settings-rear-touch-enabled = Включить управление с задней сенсорной панели
+settings-locale = Язык
+settings-game = Эта игра
+settings-swap-shoulders-triggers = Поменять бамперы и триггеры
+settings-front-touch-auxiliary-buttons = Передний экран для L2/R2/L3/R3
+settings-rear-touch-enabled = Задняя панель для L2/R2/L3/R3
 settings-cloud-host = Облачный хост: { $host }
 settings-home-host = Домашний хост: { $host }
 action-back = Назад
@@ -27,8 +27,6 @@ mode-select-cloud-subtitle = Игры через Xbox Cloud Gaming
 mode-select-home-subtitle = Ещё не реализовано — пока используйте xVita
 
 paused-resume = Вернуться в игру
-paused-xbox-button = Кнопка Xbox
-paused-exit-game = Выйти из игры
 
 streaming-hold-back = Удерживайте Back, чтобы открыть быстрое меню
 connecting-cancel = Нажмите Круг для отмены
@@ -92,3 +90,35 @@ error-class-network = Сбой сетевого подключения — пр�
 
 paused-reconnect = Переподключить поток
 stalled-banner = Поток остановился из-за бездействия — консоль перестала отправлять видео. «Возобновить» может восстановить его; иначе переподключитесь.
+paused-xbox-guide = Гид Xbox
+paused-latency-test = Тест задержки
+paused-exit-stream = Завершить стрим
+paused-quit-app = Выйти из приложения (LiveArea)
+paused-hint-view = Удерживать View = меню
+paused-hint-ps = PS нажать = гид · PS удерживать = меню Vita
+streaming-ps-hold-hint = Удерживайте для выхода в PS Home
+net-cap-advice = Проверка сети: { $mbps } Мбит/с, { $rtt } мс RTT — рекомендуемый лимит: { $kbps } кбит/с
+net-cap-apply = Применить лимит
+net-cap-dismiss = Закрыть
+settings-swap-shoulders-global = Поменять бамперы и триггеры (все игры)
+settings-swap-shoulders-sub = L/R работают как LT/RT, а сенсорные зоны L2/R2 — как LB/RB.
+settings-rear-touch-sub = Зоны задней сенсорной панели нажимают L2/R2/L3/R3. Отключите, если держите консоль за заднюю панель.
+settings-front-touch-sub = Зоны экрана нажимают L2/R2/L3/R3 вместо работы сенсорным указателем в игре.
+settings-ps-button-capture = Перехватывать кнопку PS
+settings-ps-button-capture-sub = Нажатие = гид Xbox. Удерживать, отпустить и нажать снова = главный экран Vita; удерживать дольше = быстрое меню. Выкл. = кнопка PS работает как обычно.
+settings-section-controls = Управление
+settings-section-video = Видео
+settings-video-bitrate-cap = Лимит битрейта: { $kbps } кбит/с
+settings-video-bitrate-nocap = Лимит битрейта: нет
+settings-bitrate = Верхний предел видеопотока (Влево/Вправо для изменения). Уменьшите, если изображение рассыпается на слабом Wi-Fi; экран 960x544, выше ~5000 кбит/с выигрыш мал. Действует со следующего стрима.
+settings-repair-window-auto = Восстановление потерь: Авто
+settings-repair-window-off = Восстановление потерь: Выкл.
+settings-repair-window = Авто ненадолго задерживает повреждённый кадр (до ~45 мс), пока потерянные пакеты отправляются повторно, — только если они успевают прийти на вашем подключении. Выкл. сразу показывает повреждения и ждёт следующий ключевой кадр.
+settings-section-diagnostics = Диагностика
+settings-debug-off = Отладочный оверлей: Выкл.
+settings-debug-minimal = Отладочный оверлей: FPS + битрейт
+settings-debug-full = Отладочный оверлей: Полный
+settings-debug-modes = Статистика в реальном времени поверх изображения. Пока оверлей включён, стрим использует обычный вывод (примерно на один кадр, ~17 мс, больше задержка); действует со следующего стрима.
+settings-latency-test = Тест задержки
+settings-latency-test-sub = Показывает мигающий квадрат и секундомер, чтобы снять Vita рядом с телевизором и измерить задержку.
+settings-section-about = О программе

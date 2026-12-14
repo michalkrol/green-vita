@@ -22,13 +22,10 @@ mode-select-cloud-subtitle = Stream Xbox Cloud Gaming titles
 mode-select-home-subtitle = Stream your local Xbox console — Remote Play
 
 paused-resume = Return to game
-paused-xbox-button = Xbox button
-paused-exit-game = Exit game
 paused-xbox-guide = Xbox guide
 paused-latency-test = Latency test
 paused-exit-stream = Exit stream
 paused-quit-app = Quit app (LiveArea)
-paused-next-stream = next stream
 paused-hint-view = View hold = menu
 paused-hint-ps = PS tap = guide · PS hold = Vita menu
 
@@ -110,7 +107,7 @@ settings-rear-touch-sub = The rear touchpad's zones press L2/R2/L3/R3. Turn off 
 settings-front-touch-auxiliary-buttons = Front touch for L2/R2/L3/R3
 settings-front-touch-sub = The front screen's zones press L2/R2/L3/R3 instead of acting as a touch pointer for the game.
 settings-ps-button-capture = Capture PS button
-settings-ps-button-capture-sub = Tap = Xbox button. Hold = in-stream menu. Off = the PS button returns to the Vita home screen.
+settings-ps-button-capture-sub = Tap = Xbox guide. Hold, release and press again = Vita home screen; keep holding = Quick Menu. Off = the PS button works as usual.
 settings-video-bitrate-cap = Bitrate cap: { $kbps } kbps
 settings-video-bitrate-nocap = Bitrate cap: none
 settings-bitrate = Upper limit for the video stream (Left/Right to change). Lower it if the picture breaks up on weak Wi-Fi; the screen is 960x544, so above ~5000 kbps gains little. Applies from the next stream.

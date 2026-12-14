@@ -14,11 +14,11 @@ menu-logout = Terminar sessão da Microsoft
 
 settings-cloud = Nuvem
 settings-home = Casa
-settings-locale = Idioma/região
-settings-game = Definições do jogo
-settings-swap-shoulders-triggers = Trocar L1/L2 e R1/R2
-settings-front-touch-auxiliary-buttons = Usar toque frontal para L2/R2/L3/R3 em vez do rato
-settings-rear-touch-enabled = Ativar controlos do painel traseiro
+settings-locale = Idioma
+settings-game = Este jogo
+settings-swap-shoulders-triggers = Trocar botões superiores e gatilhos
+settings-front-touch-auxiliary-buttons = Ecrã tátil para L2/R2/L3/R3
+settings-rear-touch-enabled = Painel traseiro para L2/R2/L3/R3
 settings-cloud-host = Anfitrião da nuvem: { $host }
 settings-home-host = Anfitrião local: { $host }
 action-back = Voltar
@@ -27,8 +27,6 @@ mode-select-cloud-subtitle = Jogos via Xbox Cloud Gaming
 mode-select-home-subtitle = Não implementado — usa o xVita por enquanto
 
 paused-resume = Voltar ao jogo
-paused-xbox-button = Botão Xbox
-paused-exit-game = Sair do jogo
 
 streaming-hold-back = Mantém Back premido para abrir o menu rápido
 connecting-cancel = Prime Círculo para cancelar
@@ -92,3 +90,35 @@ error-class-network = Falha na ligação de rede — verifique a ligação Wi-Fi
 
 paused-reconnect = Reconectar a transmissão
 stalled-banner = Transmissão interrompida por inatividade — a consola parou de enviar vídeo. Retomar pode recuperá-la; caso contrário, reconecte.
+paused-xbox-guide = Guia Xbox
+paused-latency-test = Teste de latência
+paused-exit-stream = Sair do stream
+paused-quit-app = Fechar a app (LiveArea)
+paused-hint-view = Manter View = menu
+paused-hint-ps = PS breve = guia · PS mantido = menu da Vita
+streaming-ps-hold-hint = Mantenha premido para o início PS
+net-cap-advice = Teste de rede: { $mbps } Mbps, { $rtt } ms RTT — limite sugerido: { $kbps } kbps
+net-cap-apply = Aplicar limite
+net-cap-dismiss = Ignorar
+settings-swap-shoulders-global = Trocar botões superiores e gatilhos (todos os jogos)
+settings-swap-shoulders-sub = L/R funcionam como LT/RT e as zonas táteis de L2/R2 como LB/RB.
+settings-rear-touch-sub = As zonas do painel tátil traseiro premem L2/R2/L3/R3. Desative se segurar a consola por trás.
+settings-front-touch-sub = As zonas do ecrã premem L2/R2/L3/R3 em vez de servirem de ponteiro tátil para o jogo.
+settings-ps-button-capture = Capturar botão PS
+settings-ps-button-capture-sub = Toque = guia Xbox. Manter, soltar e premir de novo = ecrã inicial da Vita; continuar a manter = menu rápido. Desligado = o botão PS funciona normalmente.
+settings-section-controls = Controlos
+settings-section-video = Vídeo
+settings-video-bitrate-cap = Limite de débito: { $kbps } kbps
+settings-video-bitrate-nocap = Limite de débito: nenhum
+settings-bitrate = Limite máximo do vídeo (Esquerda/Direita para alterar). Baixe-o se a imagem falhar num Wi-Fi fraco; o ecrã tem 960x544, acima de ~5000 kbps ganha-se pouco. Aplica-se no próximo stream.
+settings-repair-window-auto = Reparação de perdas: Auto
+settings-repair-window-off = Reparação de perdas: Desligada
+settings-repair-window = Auto retém por instantes uma imagem danificada (até ~45 ms) enquanto os pacotes perdidos são reenviados, apenas se chegarem a tempo na sua ligação. Desligada mostra o dano de imediato e aguarda a próxima imagem-chave.
+settings-section-diagnostics = Diagnóstico
+settings-debug-off = Overlay de depuração: Desligado
+settings-debug-minimal = Overlay de depuração: FPS + débito
+settings-debug-full = Overlay de depuração: Completo
+settings-debug-modes = Estatísticas em direto sobre a imagem. Com um overlay ativo, o stream usa a apresentação padrão (cerca de uma imagem, ~17 ms, de latência extra); aplica-se no próximo stream.
+settings-latency-test = Teste de latência
+settings-latency-test-sub = Mostra um quadrado a piscar e um cronómetro para filmar a Vita ao lado da TV e medir o atraso.
+settings-section-about = Acerca de
