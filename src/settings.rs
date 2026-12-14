@@ -6,6 +6,8 @@ use std::collections::HashMap;
 
 const SETTINGS_DIR: &str = "ux0:data/xcloud-rust";
 const SETTINGS_PATH: &str = "ux0:data/xcloud-rust/settings.json";
+/// Where an unparsable settings.json is kept before defaults are written.
+const SETTINGS_INVALID_PATH: &str = "ux0:data/xcloud-rust/settings.invalid.json";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Locale {
@@ -321,18 +323,34 @@ impl Settings {
     }
 
     /// Loads from disk, falling back to defaults on any error.
+    /// Loads the settings and writes them straight back, so the file always
+    /// lists every key with its current value (new keys appear on the first
+    /// start of a new version, keys of removed features disappear) and a user
+    /// can edit values instead of adding keys from the README. A file that
+    /// does not parse is kept as `settings.invalid.json` before the defaults
+    /// are written, so a typo never silently loses the user's settings.
     pub fn load() -> Self {
-        let data = match std::fs::read_to_string(SETTINGS_PATH) {
+        let settings = Self::load_from(SETTINGS_PATH, SETTINGS_INVALID_PATH);
+        settings.save();
+        settings
+    }
+
+    fn load_from(path: &str, invalid_path: &str) -> Self {
+        let data = match std::fs::read_to_string(path) {
             Ok(data) => data,
             Err(error) => {
-                eprintln!("Settings: no existing {SETTINGS_PATH} ({error}), using defaults");
+                eprintln!("Settings: no existing {path} ({error}), using defaults");
                 return Self::default();
             }
         };
         match serde_json::from_str(&data) {
             Ok(settings) => settings,
             Err(error) => {
-                eprintln!("Settings: failed to parse {SETTINGS_PATH} ({error}), using defaults");
+                eprintln!(
+                    "Settings: failed to parse {path} ({error}), kept as {invalid_path}, using defaults"
+                );
+                let _ = std::fs::remove_file(invalid_path);
+                let _ = std::fs::write(invalid_path, data);
                 Self::default()
             }
         }
@@ -393,5 +411,27 @@ mod region_bypass_tests {
         assert!(!TwccFeedback::Auto.enabled(false));
         assert!(TwccFeedback::On.enabled(false));
         assert!(!TwccFeedback::Off.enabled(true));
+    }
+
+    #[test]
+    fn a_mistyped_file_is_kept_before_defaults_are_used() {
+        let dir = std::env::temp_dir().join(format!("gv-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        let invalid = dir.join("settings.invalid.json");
+        let broken = r#"{"twcc_feedback":"Autto","home_console_ip":"192.168.0.10"}"#;
+        std::fs::write(&path, broken).unwrap();
+        let settings = Settings::load_from(path.to_str().unwrap(), invalid.to_str().unwrap());
+        assert_eq!(settings.home_console_ip, None, "defaults");
+        assert_eq!(std::fs::read_to_string(&invalid).unwrap(), broken, "original kept");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn every_key_is_written_including_empty_ones() {
+        let json = serde_json::to_string(&Settings::default()).unwrap();
+        for key in ["\"region_bypass_ip\":null", "\"home_console_ip\":null", "\"dev_tools\":false", "\"twcc_feedback\":\"Auto\""] {
+            assert!(json.contains(key), "{key} missing from {json}");
+        }
     }
 }

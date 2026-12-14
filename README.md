@@ -78,10 +78,14 @@ All settings are saved in `ux0:data/xcloud-rust/settings.json`.
 
 ### Advanced settings (settings.json only)
 
-Edit the file over FTP while GreenVita is closed (the app rewrites it when
-settings change). Keys left over from older versions are ignored, but a
-mistyped value (e.g. `"twcc_feedback": "Autto"`) makes the app ignore the
-whole file and start with defaults, so keep a copy before editing.
+GreenVita writes the file on every start with every key present (empty ones
+as `null`), so to use an advanced setting you only replace its value, e.g.
+`"region_bypass_ip": null` becomes `"region_bypass_ip": "203.0.113.7"` (keep
+the quotes). Edit it over FTP while GreenVita is closed. If the app cannot
+read the file, it keeps it as `settings.invalid.json` and starts with
+defaults. Keys left over from older versions are ignored, but a
+mistyped value (e.g. `"twcc_feedback": "Autto"`) also counts as unreadable:
+fix it in `settings.invalid.json` and copy it back.
 
 | Key | Default | What it does |
 |---|---|---|
