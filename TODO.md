@@ -1,33 +1,33 @@
 # TODO
 
-Current open work (updated 2026-12-14, 0.5.37). Finished and dropped items
+Current open work (updated 2026-12-14, 0.5.39). Finished and dropped items
 from the November list are summarized at the end; their details are in git
 history (`git log -- TODO.md`).
 
 ## Open
 
-1. **Ask for resends sooner.** Missing packets are NACKed only after the
-   frame's last packet (marker) or a ~12 ms wait. Cutting that wait to
-   ~3 ms gives the repair window more of its budget.
-2. **Hysteresis for Loss repair: Auto.** On cloud streams the adaptive
-   budget flips between 0 and 45 ms around the 50 % on-time threshold.
-   Switch off below 40 % and back on above 60 % instead.
-3. **Re-NACK unanswered packets (cloud).** About 9 % of cloud NACKs got no
-   resend (0.5.30 cloud session); one repeat NACK inside the budget may
-   recover some.
-4. **Robustness sweep** of `unwrap`/`expect` on session and network paths
-   (SDP parsing holds most of them).
-5. **Device checks still pending:** Wi-Fi fully off at app start must show
+1. **Device checks still pending:** Wi-Fi fully off at app start must show
    the "No Wi-Fi" screen, not crash; leaving a stream idle until the console
    screensaver must show the stall banner and a working "Reconnect stream".
-6. **Cap advisor RTT.** The sign-in link check measured a constant ~36 ms
-   gateway RTT in one Wi-Fi association (2 ms from a Mac on the same
-   channel), which pushes its suggested cap down. Re-measure after sign-in
-   or with UDP.
-7. **Gamepad button mapping page** (idea): per-title button → button table
+2. **Gamepad button mapping page** (idea): per-title button → button table
    on top of the existing game profiles.
-8. **Out-of-home play** is untested (needs the router to hairpin the
+3. **Out-of-home play** is untested (needs the router to hairpin the
    console's Teredo-derived address, or a relay).
+
+## Done in 0.5.39
+
+- Earlier NACK: a hole inside a still-arriving frame is NACKed once it has
+  lasted 4 ms (reorders arrive within ~3 ms), instead of at the frame's
+  last packet. CSV `early_nacks`.
+- Loss repair Auto: hysteresis on the cut-off (off below 40 % of repairs in
+  time, back on above 60 %).
+- Cap advisor: the banner shows only when its suggestion lowers the current
+  cap. RTT alone lowers a suggestion only when the download test fails, so
+  the constant-36 ms RTT question no longer drives the advice.
+- Robustness: no `unwrap`/`expect` on session/network paths depends on
+  network data; the guarded ones were rewritten without panics.
+- Dropped: a second NACK for cloud. Cloud repairs take ~60 ms, longer than
+  the 45 ms maximum hold, so a repeat request cannot land in time.
 
 ## Done or dropped (November list)
 

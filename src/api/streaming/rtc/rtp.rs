@@ -530,8 +530,8 @@ impl VideoRtp {
 
         let unit = inspect_h264_access_unit(&data);
         let mut pli_wait_ms = None;
-        if self.pli_idr_pending_at.is_some() && unit.has_idr {
-            let elapsed_ms = self.pli_idr_pending_at.unwrap().elapsed().as_millis() as u64;
+        if let Some(pending_at) = self.pli_idr_pending_at.filter(|_| unit.has_idr) {
+            let elapsed_ms = pending_at.elapsed().as_millis() as u64;
             METRICS.pli_idr_ms_last.store(elapsed_ms, Ordering::Relaxed);
             METRICS.pli_idr_ms_max.fetch_max(elapsed_ms, Ordering::Relaxed);
             self.pli_idr_pending_at = None;

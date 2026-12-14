@@ -19,7 +19,7 @@ pub enum Command {
 /// the screens' CentralPanel (egui panel ordering).
 pub(crate) fn show_banner(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand>) {
     let Some(advice) = &app.cap_advice else { return };
-    if app.cap_advice_dismissed || advice.suggested_kbps == 0 {
+    if app.cap_advice_dismissed || !lowers_cap(advice.suggested_kbps, app.settings.video_bitrate_kbps) {
         return;
     }
     if !matches!(
@@ -64,4 +64,25 @@ pub(crate) fn show_banner(ctx: &egui::Context, app: &App, commands: &mut Vec<App
             }
         });
     });
+}
+
+/// The banner is worth showing only when the suggestion lowers the current
+/// cap (0 = no cap): with the 5000 kbps default a good link would otherwise
+/// suggest the value already set, on every launch.
+fn lowers_cap(suggested_kbps: u32, current_kbps: u32) -> bool {
+    suggested_kbps != 0 && (current_kbps == 0 || suggested_kbps < current_kbps)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lowers_cap;
+
+    #[test]
+    fn banner_only_when_the_suggestion_lowers_the_cap() {
+        assert!(!lowers_cap(5_000, 5_000));
+        assert!(!lowers_cap(5_000, 2_500));
+        assert!(!lowers_cap(0, 5_000));
+        assert!(lowers_cap(1_500, 5_000));
+        assert!(lowers_cap(5_000, 0));
+    }
 }

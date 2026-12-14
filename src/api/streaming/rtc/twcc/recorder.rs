@@ -100,9 +100,7 @@ impl Recorder {
         let unwrapped_sn = self.sequence_unwrapper.unwrap(sequence_number);
         self.maybe_cull_old_packets(unwrapped_sn, arrival_time);
 
-        if self.start_sequence_number.is_none()
-            || unwrapped_sn < self.start_sequence_number.unwrap()
-        {
+        if self.start_sequence_number.is_none_or(|start| unwrapped_sn < start) {
             self.start_sequence_number = Some(unwrapped_sn);
         }
 

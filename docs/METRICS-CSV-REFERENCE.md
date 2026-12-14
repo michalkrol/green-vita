@@ -1,7 +1,7 @@
 # Metrics CSV reference
 
 **File:** `ux0:data/xcloud-rust/metrics.csv`. One row per second of each stream, kept in memory and written when the stream ends (`// session_duration_s=…` footer line per session).
-**Source of truth:** `columns()` in `src/streaming/video/metrics_log.rs` (93 columns, in this order). Each metric is declared once in `video_metrics!` (`src/streaming/video/metrics.rs`) with a kind:
+**Source of truth:** `columns()` in `src/streaming/video/metrics_log.rs` (94 columns, in this order). Each metric is declared once in `video_metrics!` (`src/streaming/video/metrics.rs`) with a kind:
 - **counter**: summed or maxed during the second, then reset (most columns; "max" means the maximum within that second);
 - **gauge**: the latest value, reset at session start (`pli_idr_ms_last`, `pli_idr_ms_max`, `dec_lag`, `repair_budget_us`);
 - **keep**: constant or slow-changing session values (`sr_anc_*`, `probe_*`, `jb_boost`, `jb_depth`, `clk_*`, `rcvbuf_def_bytes`).
@@ -104,3 +104,4 @@ Read the file by column name, not position: columns are added and removed betwee
 | 91 | `overflow_freezes` | count | Decode-queue overflows turned into a freeze until the next keyframe. | Non-zero = visible freezes. |
 | 92 | `kf_urgent` | count | Keyframe requests sent during a freeze that the request cooldown would otherwise have held back. | — |
 | 93 | `repair_budget_us` | µs | Current wait of the adaptive repair window (Loss repair: Auto); 0 = repairs are not waited for. | 0 for long on a lossy link = resends arrive too late on this connection. |
+| 94 | `early_nacks` | count | Frames whose missing packets were NACKed before the frame's last packet arrived (a hole that lasted 4 ms). | — (compare with `rtcp_nack_sent`: most NACKs should still come at the frame end on a clean link) |

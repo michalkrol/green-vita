@@ -46,27 +46,27 @@ static NEGOTIATED_RTX_SSRC_MAP: LazyLock<RwLock<HashMap<u32, u32>>> =
 
 /// Sets the negotiated RTX mapping (called once per answer in worker.rs).
 pub(crate) fn set_negotiated_rtx_map(map: HashMap<u8, u8>) {
-    *NEGOTIATED_RTX_MAP.write().unwrap() = map;
+    *NEGOTIATED_RTX_MAP.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = map;
 }
 
 /// Sets the FID-derived RTX SSRC map from the answer.
 pub(crate) fn set_negotiated_rtx_ssrc_map(map: HashMap<u32, u32>) {
-    *NEGOTIATED_RTX_SSRC_MAP.write().unwrap() = map;
+    *NEGOTIATED_RTX_SSRC_MAP.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = map;
 }
 
 /// Primary SSRC for a given RTX SSRC (answer FID group), if negotiated.
 pub(crate) fn rtx_primary_for(ssrc: u32) -> Option<u32> {
-    NEGOTIATED_RTX_SSRC_MAP.read().unwrap().get(&ssrc).copied()
+    NEGOTIATED_RTX_SSRC_MAP.read().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&ssrc).copied()
 }
 
 /// Checks if a payload type is a negotiated RTX type (hot path — direct read).
 pub(crate) fn is_negotiated_rtx_pt(payload_type: u8) -> bool {
-    NEGOTIATED_RTX_MAP.read().unwrap().contains_key(&payload_type)
+    NEGOTIATED_RTX_MAP.read().unwrap_or_else(|poisoned| poisoned.into_inner()).contains_key(&payload_type)
 }
 
 /// Primary PT for a negotiated RTX PT (`a=fmtp apt=`).
 pub(crate) fn rtx_apt_for(payload_type: u8) -> Option<u8> {
-    NEGOTIATED_RTX_MAP.read().unwrap().get(&payload_type).copied()
+    NEGOTIATED_RTX_MAP.read().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&payload_type).copied()
 }
 
 /// S5b: flatten hole ranges (wrapping-safe, capped) and group into
