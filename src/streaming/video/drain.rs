@@ -31,6 +31,12 @@ pub(crate) const MODE_RESTART: u8 = 1;
 /// Not a mode: marks a drain that fell back to rebuilding the decoder.
 pub(crate) const METHOD_REBUILD: u8 = 2;
 
+/// Hidden `low_delay_mode` setting (< 0 = not called), stored at stream start.
+pub(crate) static LOW_DELAY_MODE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+
+/// Hidden `videodec_config` setting (< 0 = not called), stored at stream start.
+pub(crate) static VIDEODEC_CONFIG: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+
 /// Hidden `decoder_drain` setting, stored at stream start.
 pub(crate) static DECODER_DRAIN: AtomicU8 = AtomicU8::new(MODE_RESTART);
 /// Set by the decode thread while a drain waits for an IDR; the RTC pump
@@ -53,6 +59,14 @@ const REASK: Duration = Duration::from_millis(300);
 const MIN_EXCESS: u32 = 2;
 /// The smallest hold seen on device: the 720p level-3.2 DPB (5 frames).
 const MIN_FLOOR: u32 = 5;
+
+/// 0.5.45: set when the decoder accepted a low-delay mode. Its hold is then
+/// 1-2 pictures, so the floor may be measured that low instead of 5.
+pub(crate) static LOW_DELAY_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+fn min_floor() -> u32 {
+    if LOW_DELAY_ACTIVE.load(Ordering::Relaxed) { 1 } else { MIN_FLOOR }
+}
 
 /// Decides when the decoder is drained. Pure state machine; the decode thread
 /// feeds it what each decode call did.
@@ -131,7 +145,7 @@ impl DrainPolicy {
         // below MIN_FLOOR or below the highest measured this session; a
         // false 4 used to trigger pointless +1 drains.
         let measured = self.depth();
-        self.floor = measured.max(MIN_FLOOR).max(self.floor_max);
+        self.floor = measured.max(min_floor()).max(self.floor_max);
         self.floor_max = self.floor;
         if measured < self.floor {
             let floor = self.floor;

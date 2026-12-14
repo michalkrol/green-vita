@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.46
+
+### Much less delay
+
+- **The Vita's video decoder no longer holds frames back.** Until now the
+  hardware decoder kept 5 frames queued before showing one, adding about
+  85 ms between a frame arriving and it appearing on screen. GreenVita now
+  switches the decoder to its low-delay mode, so each frame is shown as soon
+  as it is decoded: **about 13 ms instead of 85 ms** (measured on a home
+  Xbox One). On by default; nothing to install or configure.
+- If you ever need the old behaviour, set `low_delay_mode` to `-1` in
+  `ux0:data/xcloud-rust/settings.json`.
+
+### For people analysing sessions
+
+- `metrics.csv` gains `shown_age_us` and `shown_age_max_us` (96 columns):
+  the time from a frame being received to it being on screen.
+- How the low-delay mode was found and measured:
+  `docs/DECODER-LOW-DELAY.md`.
+
 ## 0.5.40
 
 The biggest update since 0.4.0: a cleaner picture with less delay,

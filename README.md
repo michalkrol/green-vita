@@ -96,6 +96,8 @@ fix it in `settings.invalid.json` and copy it back.
 | `twcc_feedback` | `"Auto"` | Congestion feedback to the sender: `Auto` (on for cloud, off for home), `On`, `Off`. Next stream. |
 | `direct_present` | `true` | Low-latency display (decodes straight into the screen buffer). Turned off automatically while a debug overlay is on. |
 | `decoder_drain` | `1` | Restarts the hardware decoder before a keyframe when it holds extra pictures, so latency the decoder built up does not stay. `0` = off. |
+| `low_delay_mode` | `2` | Decoder low-delay mode. `2` = the hardware decoder hands out each picture as soon as it is decoded instead of holding 5 back: about 72 ms less delay (measured). `-1` = off (the decoder's normal 5-picture hold). `4` is partial, `6` behaves like `2`. Needs `videodec_config` `2`. Next stream start. See [docs/DECODER-LOW-DELAY.md](docs/DECODER-LOW-DELAY.md). |
+| `videodec_config` | `2` | Puts the decoder in the mode that accepts `low_delay_mode`; leave at `2`. `-1` = not called. Next stream start. |
 | `burst_queue` | `0` | `1` = absorb bursts with a deeper decode queue instead of skipping ahead. |
 | `dev_tools` | `false` | Shows the latency tools: the in-stream "Latency test" probe (result in `metrics.csv`) and the Settings latency-test square (for filming the Vita next to the TV). |
 | `latency_test_mode` | `false` | The latency-test square; needs `dev_tools`. |

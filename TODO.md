@@ -1,6 +1,6 @@
 # TODO
 
-Current open work (updated 2026-12-14, 0.5.40). Finished and dropped items
+Current open work (updated 2026-12-14, 0.5.46). Finished and dropped items
 from the November list are summarized at the end; their details are in git
 history (`git log -- TODO.md`).
 
@@ -29,6 +29,24 @@ history (`git log -- TODO.md`).
    vs our RTP packet size; added latency per hop. Possible app work:
    document the setup, a settings.json key per network (home vs travel), a
    HUD hint when the path is the tunnel.
+
+5. **Multi-slot decoder output (future test, lower priority since 0.5.46).** Ask sceAvcdec for up to 4
+   output pictures per decode call (removed experiment, drain mode 3 in
+   0.5.16, never tested on device). It cannot shrink the 5-picture hold, but
+   may release pictures held beyond it without the drain's keyframe request
+   and 63 ms decoder restart.
+
+## Done in 0.5.46
+
+- **Decoder low-delay mode on by default** (`videodec_config` 2 +
+  `low_delay_mode` 2): the decoder's 5-picture hold is gone, received ->
+  on screen 85 ms -> 13.5 ms median (measured A/B). Found by dumping and
+  reading the kernel decoder modules (taiHEN-loaded research plugin, now
+  removed); full write-up in docs/DECODER-LOW-DELAY.md.
+- New CSV columns `shown_age_us` / `shown_age_max_us`.
+- Follow-up idea: with low delay on, a 3+ frame backlog could ask for a
+  keyframe instead of a ~0.5 s catch-up (decode is ~13 ms/frame). Decide
+  after sessions on busy Wi-Fi (count `catch-up` lines in decoder-drain.txt).
 
 ## Done in 0.5.39
 

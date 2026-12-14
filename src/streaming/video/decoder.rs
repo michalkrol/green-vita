@@ -21,6 +21,50 @@ const AVCDEC_NUM_REF_FRAMES: u32 = 1;
 // RGB565 showed dark-scene banding (the RGB565 option was removed 2026-12-14).
 const RGBA8888_BYTES_PER_PIXEL: u32 = 4;
 
+// sceAvcdecSetLowDelayModeNongameapp is exported by SceVideodecLowDelayUser
+// (NID 0x6354EEFF), not the SceVideodecUser library the SDK stub imports
+// from; build.rs assembles vita-stubs/SceVideodecLowDelayUser.S under a
+// renamed symbol. Kernel side (SceAvcodec, 3.65, read 2026-12-14): codec
+// must be 0x1001; mode may hold only bits 2 and 4, which are written to the
+// codec engine (register bits 17/18).
+#[cfg(target_os = "vita")]
+unsafe extern "C" {
+    #[link_name = "sceAvcdecSetLowDelayModeNongameapp_ld"]
+    fn sceAvcdecSetLowDelayModeNongameapp(codec: SceVideodecType, mode: i32) -> i32;
+    #[link_name = "sceVideodecSetConfig_ld"]
+    fn sceVideodecSetConfig(codec: SceVideodecType, mode: i32) -> i32;
+}
+
+/// Kernel `_sceVideodecSetConfig` (3.65): codec 0x1001, refused while a
+/// decoder instance exists; mode 2 lets the low-delay flags through.
+fn apply_videodec_config() {
+    let mode = super::drain::VIDEODEC_CONFIG.load(std::sync::atomic::Ordering::Relaxed);
+    if mode < 0 {
+        return;
+    }
+    #[cfg(target_os = "vita")]
+    let ret = unsafe { sceVideodecSetConfig(SCE_VIDEODEC_TYPE_HW_AVCDEC, mode) };
+    #[cfg(not(target_os = "vita"))]
+    let ret = 0;
+    eprintln!("videodec config {mode}: ret {ret:#x}");
+    super::drain::note_session_fact(format!("videodec config {mode}: ret {ret:#x}"));
+}
+
+fn apply_low_delay_mode() {
+    let mode = super::drain::LOW_DELAY_MODE.load(std::sync::atomic::Ordering::Relaxed);
+    super::drain::LOW_DELAY_ACTIVE.store(false, std::sync::atomic::Ordering::Relaxed);
+    if mode < 0 {
+        return;
+    }
+    #[cfg(target_os = "vita")]
+    let ret = unsafe { sceAvcdecSetLowDelayModeNongameapp(SCE_VIDEODEC_TYPE_HW_AVCDEC, mode) };
+    #[cfg(not(target_os = "vita"))]
+    let ret = 0;
+    super::drain::LOW_DELAY_ACTIVE.store(ret == 0 && mode > 0, std::sync::atomic::Ordering::Relaxed);
+    eprintln!("low delay mode {mode}: ret {ret:#x}");
+    super::drain::note_session_fact(format!("low delay mode {mode}: ret {ret:#x}"));
+}
+
 struct AvcdecLibrary {
     module_loaded: bool,
 }
@@ -51,6 +95,7 @@ impl AvcdecLibrary {
             numOfRefFrames: AVCDEC_NUM_REF_FRAMES,
             numOfStreams: 1,
         };
+        apply_videodec_config();
         let ret = unsafe { sceVideodecInitLibrary(SCE_VIDEODEC_TYPE_HW_AVCDEC, &init_info) };
         if ret < 0 {
             if module_loaded {
@@ -60,6 +105,7 @@ impl AvcdecLibrary {
             }
             bail!("sceVideodecInitLibrary failed: {ret:#x}");
         }
+        apply_low_delay_mode();
 
         Ok(Self { module_loaded })
     }
@@ -114,9 +160,63 @@ pub struct HwVideoDecoder {
     /// Bytes per output pixel; divides the SDL texture byte pitch into the
     /// pixel pitch the decoder expects on `framePitch`.
     bytes_per_pixel: u32,
+    /// 0.5.45: frame-origin tags. Each AU carries `pts.lower` = a tag; the
+    /// output picture echoes its own AU's tag, so the time the shown picture's
+    /// AU was received is known even when the decoder holds pictures back.
+    origins: OriginTags,
+}
+
+/// Ring of (tag, AU queued time); the decoder holds at most ~24 pictures.
+pub(crate) struct OriginTags {
+    next_tag: u32,
+    pending: Option<std::time::Instant>,
+    ring: [(u32, Option<std::time::Instant>); ORIGIN_RING],
+    /// Origin of the last picture returned by `decode`.
+    last_output: Option<std::time::Instant>,
+}
+
+const ORIGIN_RING: usize = 64;
+
+impl OriginTags {
+    pub(crate) fn new() -> Self {
+        Self { next_tag: 1, pending: None, ring: [(0, None); ORIGIN_RING], last_output: None }
+    }
+
+    /// Tag for the next AU, recording its origin.
+    pub(crate) fn issue(&mut self) -> u32 {
+        let tag = self.next_tag;
+        // 0 and 0xFFFFFFFF are never issued (0xFFFFFFFF = "no timestamp").
+        self.next_tag = match tag.wrapping_add(1) {
+            0 | 0xFFFF_FFFF => 1,
+            next => next,
+        };
+        self.ring[tag as usize % ORIGIN_RING] = (tag, self.pending.take());
+        tag
+    }
+
+    /// Records the origin of the picture that came out with `tag`.
+    pub(crate) fn resolve(&mut self, tag: u32) {
+        let (stored, origin) = self.ring[tag as usize % ORIGIN_RING];
+        self.last_output = if stored == tag { origin } else { None };
+    }
+
+    pub(crate) fn clear(&mut self) {
+        *self = Self::new();
+    }
 }
 
 impl HwVideoDecoder {
+    /// Time the next AU was received (queued for decode); see `origins`.
+    pub fn set_next_origin(&mut self, queued_at: std::time::Instant) {
+        self.origins.pending = Some(queued_at);
+    }
+
+    /// When the AU of the last returned picture was received; `None` if the
+    /// decoder did not echo the tag.
+    pub fn last_output_origin(&self) -> Option<std::time::Instant> {
+        self.origins.last_output
+    }
+
     pub fn new(config: DecoderConfig) -> Result<Self> {
         let (pixel_format, bytes_per_pixel) =
             (SCE_AVCDEC_PIXELFORMAT_RGBA8888 as u32, RGBA8888_BYTES_PER_PIXEL);
@@ -166,6 +266,7 @@ impl HwVideoDecoder {
                 height: config.output_height,
                 pixel_format,
                 bytes_per_pixel,
+                origins: OriginTags::new(),
             })
         }
     }
@@ -183,8 +284,9 @@ impl HwVideoDecoder {
             upper: 0xFFFFFFFF,
             lower: 0xFFFFFFFF,
         };
+        let tag = self.origins.issue();
         let au = SceAvcdecAu {
-            pts: no_timestamp,
+            pts: SceVideodecTimeStamp { upper: 0, lower: tag },
             dts: no_timestamp,
             es: SceAvcdecBuf {
                 pBuf: access_unit.as_ptr() as *mut c_void,
@@ -216,6 +318,11 @@ impl HwVideoDecoder {
         }
         if array_picture.numOfOutput == 0 {
             return Ok(DecodeStatus::Parked);
+        }
+        if picture.info.pts.upper == 0 {
+            self.origins.resolve(picture.info.pts.lower);
+        } else {
+            self.origins.last_output = None;
         }
 
         // `framePitch` is in pixels. Validate the complete byte size before trusting the
@@ -258,6 +365,7 @@ impl HwVideoDecoder {
         }
         self.decoder.ctrl = control;
         self.decoder.live = true;
+        self.origins.clear();
         Ok(())
     }
 
