@@ -1,6 +1,6 @@
 # TODO
 
-Current open work (updated 2026-12-14, 0.5.39). Finished and dropped items
+Current open work (updated 2026-12-14, 0.5.40). Finished and dropped items
 from the November list are summarized at the end; their details are in git
 history (`git log -- TODO.md`).
 
@@ -9,10 +9,26 @@ history (`git log -- TODO.md`).
 1. **Device checks still pending:** Wi-Fi fully off at app start must show
    the "No Wi-Fi" screen, not crash; leaving a stream idle until the console
    screensaver must show the stall banner and a working "Reconnect stream".
-2. **Gamepad button mapping page** (idea): per-title button → button table
-   on top of the existing game profiles.
+2. **Button remapping + scripting** (next minor version, 0.6): per-title
+   button → button table on top of the game profiles, plus recorded
+   press sequences replayed on a trigger button.
 3. **Out-of-home play** is untested (needs the router to hairpin the
    console's Teredo-derived address, or a relay).
+4. **Home streaming over Tailscale / a VPN** (looks possible, untested).
+   The Vita cannot run Tailscale or WireGuard itself (no VPN client or
+   kernel tunnel in homebrew), so the tunnel lives in the network:
+   - at home, a Tailscale subnet router (or a WireGuard server on the
+     router) advertises the LAN with the console;
+   - away, the Vita joins the Wi-Fi of a travel router (e.g. GL.iNet) that
+     runs the Tailscale/WireGuard client and routes that subnet;
+   - `home_console_ip` in settings.json = the console's LAN address, so ICE
+     goes straight through the tunnel (sign-in and session brokering use
+     Microsoft's servers as usual).
+   To check: the console accepts a session from an address outside its LAN
+   (it may refuse non-local Remote Play peers); WireGuard MTU (1280-1420)
+   vs our RTP packet size; added latency per hop. Possible app work:
+   document the setup, a settings.json key per network (home vs travel), a
+   HUD hint when the path is the tunnel.
 
 ## Done in 0.5.39
 
@@ -28,6 +44,13 @@ history (`git log -- TODO.md`).
   network data; the guarded ones were rewritten without panics.
 - Dropped: a second NACK for cloud. Cloud repairs take ~60 ms, longer than
   the 45 ms maximum hold, so a repeat request cannot land in time.
+
+## Done in 0.5.40
+
+- Wi-Fi check beyond start-up: before a stream starts, and on any error
+  while the Vita reports no Wi-Fi (radio off, out of range), the screen says
+  "No Wi-Fi connection detected" instead of a DNS/timeout/WebRTC error (the
+  raw error stays under the details).
 
 ## Done or dropped (November list)
 

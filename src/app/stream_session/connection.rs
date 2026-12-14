@@ -91,6 +91,17 @@ pub(in crate::app) async fn cleanup_active_sessions(api: &ApiClient, kind: Strea
 
 impl App {
     pub(in crate::app) fn start_stream_for_target(&mut self, target: StreamStartTarget) {
+        // Wi-Fi gone since sign-in: say so now instead of after a session
+        // request and WebRTC negotiation time out.
+        if crate::shell::netctl::wifi_state() == crate::shell::netctl::NetworkState::Offline {
+            let i18n = crate::i18n::I18n::new(self.settings.locale);
+            self.set_state(AppState::Error {
+                reason: i18n.text("error-no-wifi"),
+                details: i18n.text("error-no-wifi-details"),
+                retry_sign_in: false,
+            });
+            return;
+        }
         // Cap-advisor provenance for this session's CSV rows (constant per
         // session; 0 = no probe/none accepted). Overwritten every start.
         {
