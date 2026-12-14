@@ -17,6 +17,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::metrics::METRICS;
+use crate::pipeline::media::repair_estimator::{DEFAULT_BUDGET_US, RepairEstimator};
 
 /// A NACK not answered within this is counted as unanswered.
 const GIVE_UP_US: u64 = 300_000;
@@ -53,6 +54,10 @@ impl Histograms {
 }
 
 static SESSION: Mutex<Histograms> = Mutex::new(Histograms::new());
+/// 0.5.30: the adaptive repair window's estimator (same samples).
+static ESTIMATOR: Mutex<Option<RepairEstimator>> = Mutex::new(None);
+/// Budget last written to the drain log (to log only real changes).
+static NOTED_BUDGET_US: AtomicU64 = AtomicU64::new(u64::MAX);
 /// Repair budget the CSV `rtx_lat_late` compares against (set per session).
 static BUDGET_US: AtomicU64 = AtomicU64::new(17_000);
 
@@ -80,6 +85,7 @@ impl NackClock {
                     if let Ok(mut h) = SESSION.lock() {
                         h.unanswered += 1;
                     }
+                    estimate(|e| e.on_unanswered());
                 }
                 self.outstanding.push((seq, now_us));
                 added += 1;
@@ -111,10 +117,35 @@ impl NackClock {
         if expired > 0 && let Ok(mut h) = SESSION.lock() {
             h.unanswered += expired;
         }
+        if expired > 0 {
+            estimate(|e| {
+                for _ in 0..expired {
+                    e.on_unanswered();
+                }
+            });
+        }
+    }
+}
+
+/// Feeds the estimator and publishes the resulting park budget.
+fn estimate(update: impl FnOnce(&mut RepairEstimator)) {
+    let Ok(mut slot) = ESTIMATOR.lock() else { return };
+    let estimator = slot.get_or_insert_with(RepairEstimator::default);
+    update(estimator);
+    let budget_us = estimator.budget_us();
+    drop(slot);
+    crate::pipeline::media::assembler::ADAPTIVE_BUDGET_US.store(budget_us, Ordering::Relaxed);
+    BUDGET_US.store(budget_us, Ordering::Relaxed);
+    METRICS.repair_budget_us.store(budget_us, Ordering::Relaxed);
+    let noted = NOTED_BUDGET_US.load(Ordering::Relaxed);
+    if noted == u64::MAX || noted.abs_diff(budget_us) >= 3_000 || (noted == 0) != (budget_us == 0) {
+        NOTED_BUDGET_US.store(budget_us, Ordering::Relaxed);
+        super::drain::note(|| format!("repair budget -> {} ms", budget_us / 1000));
     }
 }
 
 fn record(delay_us: u64, answer: Answer) {
+    estimate(|e| e.on_repaired(delay_us));
     let bucket = ((delay_us / 1000) as usize).min(BUCKETS - 1);
     if let Ok(mut h) = SESSION.lock() {
         match answer {
@@ -140,6 +171,13 @@ pub(crate) fn begin_session(budget_us: u64) {
     if let Ok(mut h) = SESSION.lock() {
         *h = Histograms::new();
     }
+    // Each session learns its own link (Wi-Fi, console, cloud region).
+    if let Ok(mut e) = ESTIMATOR.lock() {
+        *e = None;
+    }
+    NOTED_BUDGET_US.store(u64::MAX, Ordering::Relaxed);
+    crate::pipeline::media::assembler::ADAPTIVE_BUDGET_US
+        .store(DEFAULT_BUDGET_US, Ordering::Relaxed);
 }
 
 /// Session summary for the drain log: totals, percentiles, and the non-empty

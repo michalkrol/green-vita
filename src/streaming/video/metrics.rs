@@ -127,6 +127,7 @@ pub(crate) struct MetricsSnapshot {
     pub(crate) au_superseded: u64,
     pub(crate) overflow_freezes: u64,
     pub(crate) kf_urgent: u64,
+    pub(crate) repair_budget_us: u64,
 }
 
 pub(crate) struct VideoMetrics {
@@ -245,6 +246,8 @@ pub(crate) struct VideoMetrics {
     pub(crate) overflow_freezes: AtomicU64,
     /// 0.5.23: keyframe requests sent during a freeze that the storm cooldown would have held back.
     pub(crate) kf_urgent: AtomicU64,
+    /// 0.5.30: adaptive repair window's current park budget (gauge).
+    pub(crate) repair_budget_us: AtomicU64,
 }
 
 pub(crate) static METRICS: VideoMetrics = VideoMetrics {
@@ -343,6 +346,7 @@ pub(crate) static METRICS: VideoMetrics = VideoMetrics {
     au_superseded: AtomicU64::new(0),
     overflow_freezes: AtomicU64::new(0),
     kf_urgent: AtomicU64::new(0),
+    repair_budget_us: AtomicU64::new(0),
 };
 
 
@@ -533,6 +537,7 @@ pub(crate) fn drain_metrics() -> MetricsSnapshot {
         au_superseded: METRICS.au_superseded.swap(0, Ordering::Relaxed),
         overflow_freezes: METRICS.overflow_freezes.swap(0, Ordering::Relaxed),
         kf_urgent: METRICS.kf_urgent.swap(0, Ordering::Relaxed),
+        repair_budget_us: METRICS.repair_budget_us.load(Ordering::Relaxed),
     }
 }
 
@@ -615,6 +620,7 @@ pub(crate) fn reset_session_metrics() {
     METRICS.au_superseded.store(0, Ordering::Relaxed);
     METRICS.overflow_freezes.store(0, Ordering::Relaxed);
     METRICS.kf_urgent.store(0, Ordering::Relaxed);
+    METRICS.repair_budget_us.store(0, Ordering::Relaxed);
 }
 
     /// Flush the RAM-buffered metrics CSV log to disk once at session end.

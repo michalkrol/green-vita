@@ -39,7 +39,7 @@ settings-debug-modes = Debug view: Off / FPS+Bitrate / Full (top-right overlay; 
 settings-latency-test = Latency test: blinking square + stopwatch; forces the UI pass (~1 ms).
 settings-help = Settings explained
 settings-bitrate = Video bitrate cap: 2500 / 5000 / unlimited. Higher = cleaner on a good link, more loss on a weak one.
-settings-repair-window = Repair window: Short (default) holds a damaged frame ~17 ms for its retransmission, fewer artefacts; Off = no hold.
+settings-repair-window = Repair window: Auto (default) holds a damaged frame just long enough for its retransmission on your network (no hold when it can't arrive in time); Off = never hold.
 settings-instream-controls = In-stream controls
 settings-ps-button-capture = Capture PS button
 settings-ps-button-capture-sub = Tap = Xbox guide · Hold = Vita menu (experimental)

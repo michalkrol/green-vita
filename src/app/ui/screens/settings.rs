@@ -312,15 +312,15 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
                         "Repair window: {}",
                         match app.settings.repair_window {
                             crate::settings::RepairWindow::Off => "Off",
-                            crate::settings::RepairWindow::Short => "Short",
+                            crate::settings::RepairWindow::Auto => "Auto",
                         }
                     );
                     if focus_row(ui, selected_index == row_index, &label) {
                         let next = match app.settings.repair_window {
                             crate::settings::RepairWindow::Off => {
-                                crate::settings::RepairWindow::Short
+                                crate::settings::RepairWindow::Auto
                             }
-                            crate::settings::RepairWindow::Short => {
+                            crate::settings::RepairWindow::Auto => {
                                 crate::settings::RepairWindow::Off
                             }
                         };
@@ -664,9 +664,9 @@ impl App {
             SettingsRow::RepairWindow(policy) => {
                 let next = match policy {
                     crate::settings::RepairWindow::Off => {
-                        crate::settings::RepairWindow::Short
+                        crate::settings::RepairWindow::Auto
                     }
-                    crate::settings::RepairWindow::Short => {
+                    crate::settings::RepairWindow::Auto => {
                         crate::settings::RepairWindow::Off
                     }
                 };

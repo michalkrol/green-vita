@@ -855,12 +855,17 @@ const ANNEXB_START_CODE: [u8; 4] = [0x00, 0x00, 0x00, 0x01];
 const MARKER_FILL_WINDOW_US: u64 = 12_000;
 
 // Runtime repair-window preset (settings: RepairWindow::preset): 0 Off,
-// 1 Short (17 ms park) -- written at stream start and on a settings change,
-// read at damage time. The 40 ms Balanced (RTT-scaled) and 60 ms Patient
-// presets were removed 2026-12-14 (each park holds the whole queue: a
-// visible freeze on every damaged AU).
+// 1 Auto -- written at stream start and on a settings change, read at damage
+// time. Auto parks for the budget learned from this session's NACK -> repair
+// delays (pipeline::media::repair_estimator, fed by rtx_timing); 17 ms until
+// enough samples exist, 0 when repairs arrive too late to be worth a hold.
+// The fixed 40 ms Balanced and 60 ms Patient presets were removed 2026-12-14
+// (each park holds the whole queue: a visible freeze on every damaged AU).
 pub(crate) static REPAIR_WINDOW_POLICY: std::sync::atomic::AtomicU8 =
     std::sync::atomic::AtomicU8::new(1);
+/// Auto mode's current park budget (µs), maintained by rtx_timing.
+pub(crate) static ADAPTIVE_BUDGET_US: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(super::repair_estimator::DEFAULT_BUDGET_US);
 
 pub(crate) struct RepairPolicy {
     pub(crate) base_us: u64,
@@ -869,7 +874,7 @@ pub(crate) struct RepairPolicy {
 pub(crate) fn repair_policy() -> RepairPolicy {
     let base_us = match REPAIR_WINDOW_POLICY.load(std::sync::atomic::Ordering::Relaxed) {
         0 => 0,
-        _ => 17_000,
+        _ => ADAPTIVE_BUDGET_US.load(std::sync::atomic::Ordering::Relaxed),
     };
     RepairPolicy { base_us }
 }

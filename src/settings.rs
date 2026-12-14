@@ -116,25 +116,24 @@ pub enum StreamDebugMode {
 pub enum RepairWindow {
     /// No park: damage resolves immediately (no RTX repair window).
     Off,
-    /// 17 ms park — tightest chain hold; loses fills that land later.
-    /// Default since 0.5.28: with the decoder drain (0.5.18+) Short repaired
-    /// 87-100 % of damaged frames per session with no felt latency cost (the
-    /// earlier "+300 ms" verdict was the decoder-park confound).
-    /// The 40 ms Balanced and 60 ms Patient presets were removed (cleanup
-    /// 2026-12-14): each park holds the whole queue, so they froze on every
-    /// damaged AU ("Patient - a lot, unplayable"); old settings files load
-    /// them as Short.
+    /// 0.5.30 (default): park for the budget learned from this session's
+    /// NACK -> repair delays (90th percentile, 3-45 ms; no hold when repairs
+    /// arrive too late), starting at the 17 ms the old fixed "Short" used --
+    /// with the decoder drain that repaired 87-100 % of damaged frames on the
+    /// home LAN. The fixed 40 ms Balanced and 60 ms Patient presets were
+    /// removed 2026-12-14 (each park holds the whole queue: they froze on
+    /// every damaged AU). Old settings files load all three as Auto.
     #[default]
-    #[serde(alias = "Balanced", alias = "Patient")]
-    Short,
+    #[serde(alias = "Short", alias = "Balanced", alias = "Patient")]
+    Auto,
 }
 
 impl RepairWindow {
-    /// The assembler preset (`REPAIR_WINDOW_POLICY`): 0 Off, 1 Short.
+    /// The assembler preset (`REPAIR_WINDOW_POLICY`): 0 Off, 1 Auto.
     pub fn preset(self) -> u8 {
         match self {
             Self::Off => 0,
-            Self::Short => 1,
+            Self::Auto => 1,
         }
     }
 }
@@ -412,10 +411,10 @@ mod region_bypass_tests {
         // (that would drop the console IP and every other choice).
         let old = r#"{"repair_window":"Patient","damage_policy":"Quality","latency_profile":"Smooth","periodic_reset_mode":1,"srtp_gcm":true,"home_console_ip":"192.168.0.10"}"#;
         let settings: Settings = serde_json::from_str(old).expect("old settings parse");
-        assert_eq!(settings.repair_window, RepairWindow::Short);
+        assert_eq!(settings.repair_window, RepairWindow::Auto);
         assert_eq!(settings.home_console_ip.as_deref(), Some("192.168.0.10"));
         let balanced: Settings = serde_json::from_str(r#"{"repair_window":"Balanced"}"#).unwrap();
-        assert_eq!(balanced.repair_window, RepairWindow::Short);
+        assert_eq!(balanced.repair_window, RepairWindow::Auto);
     }
 
     #[test]
