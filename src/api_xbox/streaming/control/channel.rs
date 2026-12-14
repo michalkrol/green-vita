@@ -1,11 +1,11 @@
 use rtc::data_channel::RTCDataChannelId;
+use crate::streaming::video::{STREAM_HEIGHT, STREAM_WIDTH};
 use crate::api::streaming::rtc::peer::FeedbackPeer as RTCPeerConnection;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::api::streaming::rtc::peer::RtcDataChannelConfig;
 use crate::api_xbox::streaming::rtc::protocol::ChannelIds;
-use crate::streaming::video::{STREAM_HEIGHT, STREAM_WIDTH};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum HandshakeStage {
@@ -123,13 +123,6 @@ pub fn video_preference(width: u32, height: u32, fps: u32) -> Value {
     })
 }
 
-pub fn video_keyframe_requested(ifr_requested: bool) -> Value {
-    json!({
-        "message": "videoKeyframeRequested",
-        "ifrRequested": ifr_requested,
-    })
-}
-
 pub fn message_handshake() -> Value {
     json!({
         "type": "Handshake",
@@ -167,8 +160,7 @@ pub fn dimensions_changed_message(width: u32, height: u32) -> Value {
 }
 
 pub fn startup_messages(_video_fps: u32) -> Vec<Value> {
-    let width = STREAM_WIDTH;
-    let height = STREAM_HEIGHT;
+    let (width, height) = (STREAM_WIDTH, STREAM_HEIGHT);
 
     vec![
         generate_message(

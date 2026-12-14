@@ -1,61 +1,55 @@
-# HUD Reference
+# Debug overlay reference
 
-**Source**: `src/app/ui/screens/streaming.rs:build_debug_rows()` and `src/streaming/video/metrics.rs:video_performance_summary()`.
-**Total HUD fields**: 41 (35 + six performance-plan probes added 2026-11-24: `RxCPU`, `UIloop`, `UIwork`, `KfReq`, `IDR`, `RxdMax`). These are the fields displayed in the two-column debug overlay on the Vita, and the multi-line summary in the performance stats.
-**Style**: Left-column fields (left half of overlay) + right-column fields (right half). Panel height adapts to the taller column.
+Settings → Diagnostics → **Debug overlay** cycles Off / FPS + bitrate / Full.
+While an overlay is on, the stream uses the standard display path (about one
+frame, ~17 ms, more latency), so turn it off for latency comparisons. It
+applies from the next stream.
 
-| Field | Type/Units | Meaning | "Bad" Looks Like |
-|-------|---|---|---|
-| `d/p` | Ratio (decoded/presented) | Decoded frames vs presented frames ratio. | decoded >> presented = many drops; presented >> decoded = heavy backlog/queuing. |
-| `d/a` | `i64` ms | Decode age / pipeline age in milliseconds. `d/a:{decode_us/1000}/{pipeline_age_us/1000}`. | High values = decoder falling behind; frame is old by time it's decoded. |
-| `skip` | `i64` (count) | Frames skipped by the pipeline this second. | High count = backpressure forcing skips to maintain pace. |
-| `cap` | `i64` (count) | Rate-limited flag: number of frames rate-limited this second. | Non-zero = bitrate cap (b=AS) is constraining output. |
-| `repl` | `i64` (count) | Frames replaced (dropped + new) this second. | High count = damaged frames being swapped out frequently. |
-| `q` | `i64` µs (signed) | Decode queue depth (`q_us`). | Positive values = queue backing up; negative = unusual state. |
-| `hwb` | `i64` (count) | Hardware-buffered frames in AVC decoder. | Zero = decoder not using HW buffers; high = buffer pressure. |
-| `ageMax` | `i64` ms | Maximum pipeline age observed this session (`pipeline_age_max_us / 1000`). | High max = occasional severe backlog even if average is low. |
-| `lag` | `i64` ms | Stream slip in ms (`stream_lag_us / 1000`). Positive = falling behind schedule. | Large positive = accumulating drift; chronic positive = pipeline falling behind. |
-| `lagMax` | `i64` ms | Maximum stream_lag_us / 1000 observed this session. | Large max = worst-case drift event recorded. |
-| `bw` | `i64` kbps | Achieved video bitrate (`video_bandwidth_kbps`). | Low values (<1000 kbps on 2.4 GHz) = constrained link; quality loss. |
-| `aq` | `i64` ms | SDL audio queue depth in ms. | High values = audio lag dragging; A/V sync issues. |
-| `slip` | `i64` µs (signed) | Per-frame slip: wall time since anchor minus RTP media time advanced. Positive = behind. | Large positive = accumulating drift; chronic positive = pipeline falling behind. |
-| `slipS` | `i64` µs (signed) | Maximum stream_slip_us observed this session. | Large max = single severe drift event. |
-| `qS` | `i64` µs/min (signed) | Queue depth slope per minute (`q_slope_mpm`). Positive = accumulating backlog. | Positive slope = queue growing over time (accumulation risk). |
-| `cta` | `i64` ms | Capture-to-arrival latency in ms (`capture_to_arrival_us / 1000`). | High values = high end-to-end latency; includes console queue time. |
-| `ctaMax` | `i64` ms | Maximum capture_to_arrival_ms observed this session. | Large max = worst-case latency event. |
-| `srAge` | `i64` ms (signed) | Age of SR (Sender Report) anchor in ms (`sr_age_ms`). | Large positive = stale SR; clock model out of date. |
-| `srCoff` | `i64` ms (signed) | Console-client clock offset in ms (`sr_clock_offset_ms`). | Large offset = clock skew between console and client. |
-| `TcD` | `i64` µs (unsigned) | TWCC delay median microseconds (`twcc_delay_med_us`). | High median = consistent congestion delay. |
-| `TcDMx` | `i64` µs (unsigned) | TWCC delay maximum microseconds (`twcc_delay_max_us`). | Large max = occasional severe delay spikes (36 ms Gauss tail). |
-| `r:` | Overview RTP stats | RTP statistics overview (`r:{rtp_average}/{rtp_max}` from `video_performance_summary()`). Meaning uncertain; part of RTP stats line. | — |
-| `rs` | `i64` (count) | Session resets count (`METRICS.resets`). | High count = frequent session resets; unstable connection. |
-| `rst` | `i64` (count) | RTP invalid packets count (`METRICS.rtp_invalid`). | Non-zero = corrupted or malformed RTP headers received. |
-| `wk` | `i64` (count) | RTP wait-drops count (`METRICS.rtp_wait_drops`). | Non-zero = patience timeout exceeded; gaps not filled. |
-| `ab` | `i64` (count) | RTP abandons count (`METRICS.rtp_abandons`). | Non-zero = frames dropped before assembly completion. |
-| `hold` | `i64` / `i64` (two values) | Hold stats: `rtp_hold_saved / rtp_hold_expired`. First = AUs saved by hold; second = held AUs expired. | High expired = damaged AUs lost without repair. |
-| `iv` | `i64` (count) | RTP gaps count (`METRICS.rtp_gaps`) — *uncertain mapping*. | Non-zero = sequence gaps detected (loss or reordering). |
-| `qf` | `i64` (count) | Queue full count (`METRICS.queue_full`). | Non-zero = decode queue overflow; backpressure active. |
-| `fl` | `i64` (count) | Flush count (`METRICS.flushes`). | High count = frequent flush events = stall recovery activity. |
-| `tw` | `i64` / `i64` / `i64` (three values) | TWCC stats: typically `twcc_sent / twcc_samples / rtp_ext_any`. | High values = heavy TWCC feedback load; congestion signaling. |
-| `stride` | `i64` µs | TWCC stride (`twcc_stride`). | High value = high reordering/variability in packet arrivals. |
-| `md` | `i64` (count) | Slice/header match metric (`sh_match`) — *uncertain mapping*. | Mismatch = slice header inconsistency; bitstream corruption. |
-| `pick` | `i64` µs | Display pickup us (`display_pickup_us`). | High values = display lag; A/V desynchronization. |
-| `pickMax` | `i64` µs | Maximum display_pickup_us observed this session. | Large max = worst-case display delay event. |
-| `RxCPU` | `i64` ms | RTC-thread time in the WebRTC read path during the last second (`rtc_cpu_us / 1000`). | A large fraction of a second = the RTC thread is CPU-bound. |
-| `UIloop` | `i64` ms | Last UI-loop period (`ui_loop_us / 1000`). | Not ~17 ms, or jumpy = loop is timer-paced, not vblank-locked. |
-| `UIwork` | `i64` ms | Last UI-loop work time, iteration start to after present (`ui_work_us / 1000`). | Close to the loop period = no headroom. |
-| `KfReq` | `i64` (count) | Keyframe requests sent in the last second (`kf_req`). | Many per second = keyframe storms. |
-| `IDR` | `i64` KB | Keyframe bytes submitted in the last second (`idr_bytes / 1024`). | Large = bitrate spent on keyframes. |
-| `RxdMax` | `i64` (count) | Largest datagram batch the receive thread drained at once in the last second (`rx_drain_max`). | Large = packets pile up faster than they are drained. |
+**Source:** `build_debug_rows()` in `src/app/ui/screens/streaming.rs` reads
+the per-second status line built by `video_performance_summary()`
+(`src/streaming/video/metrics.rs`) and `media.rs`. The overlay refreshes at
+most every 250 ms. Unless a field says otherwise, a value covers the last
+second; "max" means the largest value in that second. The same numbers are
+in `metrics.csv` (see [METRICS-CSV-REFERENCE.md](METRICS-CSV-REFERENCE.md)).
 
-## Uncertain HUD Field Mappings
+## FPS + bitrate (top-right)
 
-The following fields have meanings that could not be definitively determined from the code + HANDOFF context alone. They are marked as such rather than guessed silently:
+| Line | Meaning |
+|---|---|
+| `bw: X Mbps` | Video bandwidth received (`video_bandwidth_kbps`). |
+| `fps: X` | Frames presented on screen per second. Below the console's ~60 = drops. |
 
-| Field | Uncertainty | Possible Alternatives |
-|-------|---|---|
-| `r:` | The format `r:{rtp_average}/{rtp_max}` uses named placeholders in `format!()` whose argument resolution could not be fully traced. The `video_performance_summary()` call passes `METRICS.resyncs.load()` as arg0, but `{rtp_average}` and `{rtp_max}` do not obviously map to any `MetricsSnapshot` field. Likely means "RTP average/max" some aggregate, but exact meaning uncertain. | Could be `resyncs/presented` ratio, or some computed RTP overview. |
-| `iv` | Mapped as `rtp_gaps` based on HANDOFF.md §9 description "RTP stats" grouping, but the code's `format!()` argument indexing for `iv:{}` is ambiguous (named placeholders `{rtp_average}/{rtp_max}` confuse the positional arg count). Alternative candidates: `rtcp_rtpfb_any`, `dec_queue_full`. | `rtp_gaps` (sequence gaps), `rtcp_rtpfb_any` (any RTCP FB), `dec_queue_full` (queue pressure). |
-| `md` | Mapped as `sh_match` based on HANDOFF.md §9 listing `md` alongside other HUD fields, but the `format!()` argument position for `md:{}` is unclear due to the `{rtp_average}/{rtp_max}` named placeupshifted the positional arg count. Alternative candidates: `sh_bound_mismatch`, `sh_bytes_mismatch`, `sh_class_mismatch`. | `sh_match` (header match), `sh_bound_mismatch` (boundary), `sh_bytes_mismatch` (byte count), `sh_class_mismatch` (NAL type). |
+## Full (two columns)
 
-**How to resolve uncertain fields**: Re-read the `format!()` argument list in `video_performance_summary()` and cross-reference with `MetricsSnapshot` field names. The `{rtp_average}/{rtp_max}` named placeholders appear to reference variables not obviously in scope, suggesting either a Rust format feature variant or a code evolution where these were added later.
+| Label | Source | Meaning | Bad looks like |
+|---|---|---|---|
+| `Dec/Pres` | `decoded/presented` | Frames decoded / presented. | Presented well below decoded = frames dropped before display. |
+| `Dec/Pip` | `decode_us/1000 / pipeline_age_us/1000` | Decode time and pipeline age (assembled → presented), ms. | Pipeline age growing = backlog. |
+| `Repl` | `replaced` | Frames replaced by a newer one before display. | Many = display falling behind. |
+| `Skip` | `skipped` | Frames skipped by the decode scheduler. | Many = decoder behind. |
+| `HWbuf` | `hw_buffered` | Pictures the hardware decoder had buffered. | Above 0 for long = decoder-held latency. |
+| `Lag` | `stream_lag_us/1000` | How far presentation runs behind the stream's own timing, ms. | Growing = latency building up. |
+| `BW` | `video_bandwidth_kbps` | Video bandwidth received, kbps. | Far below the cap with artefacts = weak link. |
+| `LagMx` | `stream_lag_max_us/1000` | Largest `Lag`, ms. | Spikes = freezes/catch-up. |
+| `CTA` | `capture_to_arrival_us/1000` | Capture-to-arrival estimate from the RTP timestamps, ms (relative to the session's best). | Rising = network/console queueing. |
+| `CTAMx` | `capture_to_arrival_max_us/1000` | Largest `CTA`, ms. | Spikes = Wi-Fi bursts. |
+| `Q` | `q_us` | Decode-queue depth, µs of pending video. | Positive and growing = queue backing up. |
+| `AQ` | `audio_queue_ms` | Audio queued for playback, ms. | Growing = audio lag. |
+| `AgeMx` | `pipeline_age_max_us` | Largest pipeline age, µs. | Above ~33 000 = a frame waited two refreshes. |
+| `DecLag` | `dec_lag` | Pictures held back by the decoder (-1 = unknown). Each is ~17 ms. | Above 0 for long; the decoder drain clears it at a keyframe. |
+| `Resync` | `resyncs` | Resynchronisations (stream jumped forward). | Frequent = unstable stream. |
+| `Gaps` | `rtp_gaps` | Gaps in the RTP sequence (lost or reordered packets). | Many = packet loss. |
+| `TWCC` | `twcc_sent/rtp_ext_any` | Congestion-feedback reports sent / packets carrying the transport sequence extension. | First 0 while TWCC is on = no feedback sent. |
+| `RxCPU` | `rtc_cpu_us/1000` | Time the network thread spent in WebRTC receive processing, ms. | A large share of 1000 = CPU-bound. |
+| `Pick` | `display_pickup_us` | Time from a decoded picture being ready to being shown, µs. | Above ~17 000 = waited a refresh. |
+| `PickMx` | `display_pickup_max_us` | Largest `Pick`, µs. | Spikes = display stalls. |
+| `Decoder` | — | Always `avcdec` (Vita hardware decoder). | — |
+| `Res` | `enc:` | Resolution of the received stream. | Below 960x540 = console lowered resolution. |
+| `Color` | `cs:` | Colour matrix signalled in the stream (BT.709 when not signalled). | — |
+| `Err` | `err:` | Decode errors since the stream started. | Rising = corrupted bitstream. |
+| `UIloop` | `ui_loop_us/1000` | UI loop period, ms. | Not ~17 or jumpy = loop not locked to the display. |
+| `UIwork` | `ui_work_us/1000` | UI loop work time, ms. | Close to `UIloop` = no headroom. |
+| `KfReq` | `kf_req` | Keyframe requests sent. | Several per second = keyframe storm. |
+| `IDR` | `idr_bytes/1024` | Keyframe data received, KB. | Large share of `BW` = bitrate spent on keyframes. |
+| `RxdMax` | `rx_drain_max` | Largest batch of packets read at once by the receive thread. | Large = packets piling up before being read. |
+| `Scratch` | `au_scratch` | Decoded pictures retired before display because a newer one was queued. | Many = decoder runs behind and skips ahead. |

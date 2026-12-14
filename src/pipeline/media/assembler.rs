@@ -236,7 +236,10 @@ impl AccessUnitAssembler {
                         let mut au = au;
                         if markerless_tail {
                             au.nack_reported = true;
-                            let ranges = compute_missing_ranges(&au.payloads);
+                            let ranges = not_yet_nacked(
+                                compute_missing_ranges(&au.payloads),
+                                &au.early_nacked,
+                            );
                             if !ranges.is_empty() {
                                 self.pending_nacks.extend(ranges);
                             }
@@ -318,6 +321,8 @@ impl AccessUnitAssembler {
                 holes: 0,
                 packet_count: 1,
                 nack_reported: false,
+                hole_since_us: None,
+                early_nacked: Vec::new(),
             });
             true // flag that we started a new AU
         } else {
@@ -329,6 +334,25 @@ impl AccessUnitAssembler {
             // marker/oversize handling below.
             let is_duplicate = au.payloads.iter().any(|(existing, _)| *existing == seq);
             if !is_duplicate {
+                // 2026-12-13: a reordered AU start. The console sends ONE
+                // slice per frame, and on the Vita's Wi-Fi the start packet
+                // arrives after the second packet in ~0.5-1 % of AUs (decrypted
+                // dumps: 15 of 2029 AUs, start late by 64 us - 3 ms; zero AUs
+                // whose start never arrived). Before this, the AU stayed
+                // `had_first_slice == false` with every packet present, resolved
+                // Damaged, was dropped and (bounded staleness) cost a keyframe.
+                // Upgrade only when this verified start precedes every packet
+                // collected so far, i.e. it really is the AU's first packet;
+                // holes inside the AU are still checked at resolve.
+                if is_verified_start
+                    && !au.had_first_slice
+                    && au.payloads.iter().all(|(existing, _)| {
+                        let d = existing.wrapping_sub(seq);
+                        d != 0 && d < 0x8000
+                    })
+                {
+                    au.had_first_slice = true;
+                }
                 au.payloads.push((seq, payload.to_vec()));
                 au.raw_len += payload.len();
                 au.packet_count += 1;
@@ -338,11 +362,17 @@ impl AccessUnitAssembler {
                     au.is_idr = true;
                 }
                 au.nal_ref_idc = au.nal_ref_idc.max(fu_header.map_or_else(|| nal_header.nal_ref_idc, |fh| fh.nal_ref_idc));
-                // S5b-2: emission is MARKER-ONLY (see the marker branch) —
-                // mid-AU holes are usually still in-flight originals (first
-                // session: 7.9 NACK/s fired vs only 0.11 resolved-hole AUs/s
-                // = 70x waste). A hole still present at the marker had a
-                // full frame time to arrive = true loss.
+                // S5b-2: mid-AU holes are usually still in-flight originals
+                // (first session, NACK at every gap: 7.9 NACK/s fired vs only
+                // 0.11 resolved-hole AUs/s = 70x waste). 0.5.39: a hole is
+                // NACKed before the marker only once it has lasted
+                // `EARLY_NACK_US` (reorders on the Vita's Wi-Fi arrive within
+                // ~3 ms), see `early_nack_due`; otherwise at the marker.
+                if compute_holes(&au.payloads) > 0 {
+                    au.hole_since_us.get_or_insert(arrival_us);
+                } else {
+                    au.hole_since_us = None;
+                }
             }
 
             false // flag that we continued existing AU
@@ -372,7 +402,8 @@ impl AccessUnitAssembler {
                 let au = self.current_au.as_mut().expect("AU open during push");
                 if !au.nack_reported {
                     au.nack_reported = true;
-                    let ranges = compute_missing_ranges(&au.payloads);
+                    let ranges =
+                        not_yet_nacked(compute_missing_ranges(&au.payloads), &au.early_nacked);
                     if !ranges.is_empty() {
                         self.pending_nacks.extend(ranges);
                     }
@@ -558,6 +589,7 @@ impl AccessUnitAssembler {
         // Grace v2: a parked AU past its deadline resolves damaged (existing
         // path) to the queue FRONT before anything else this tick.
         self.grace_expire_if_due(now_us);
+        self.early_nack_due(now_us);
 
         // Rule 2 (§11, amended 2026-10-30): a timer NEVER produces Complete.
         // Marker + holes gets ≤12 ms of fill (A19) and then resolves
@@ -621,6 +653,34 @@ impl AccessUnitAssembler {
             return None;
         }
         self.resolved_queue.pop_front()
+    }
+
+    /// 0.5.39: NACK the holes of the open AU before its marker once a hole
+    /// has lasted `EARLY_NACK_US`. A large frame can take 20 ms or more to
+    /// arrive (frame spread p90 6.5 ms, p99 ~100 ms in the Chrome capture);
+    /// waiting for its marker spends that time before asking. Leaves
+    /// `nack_reported` alone: the marker-time report (minus these ranges)
+    /// and the grace doors keep their meaning.
+    fn early_nack_due(&mut self, now_us: u64) {
+        let Some(au) = self.current_au.as_mut() else {
+            return;
+        };
+        if au.marker_seen || au.nack_reported {
+            return;
+        }
+        let Some(since) = au.hole_since_us else {
+            return;
+        };
+        if now_us.saturating_sub(since) < EARLY_NACK_US {
+            return;
+        }
+        let ranges = not_yet_nacked(compute_missing_ranges(&au.payloads), &au.early_nacked);
+        if ranges.is_empty() {
+            return;
+        }
+        au.early_nacked.extend(ranges.iter().copied());
+        self.pending_nacks.extend(ranges);
+        METRICS.early_nacks.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Leading-loss span cap: a first-slice-lost AU's true start is at most
@@ -835,17 +895,19 @@ const ANNEXB_START_CODE: [u8; 4] = [0x00, 0x00, 0x00, 0x01];
 /// holes (A19 reorder window).
 const MARKER_FILL_WINDOW_US: u64 = 12_000;
 
-// Grace hold budget (µs) now comes from the runtime preset below; the
-// Balanced default keeps the original 40_000 (≈ one radio tail: TWCC median
-// tail 36–39 ms) so S5 RTX repair has time to land before the Damaged
-// resolve fallback.
+// Runtime repair-window preset (settings: RepairWindow::preset): 0 Off,
+// 1 Auto -- written at stream start and on a settings change, read at damage
+// time. Auto parks for the budget learned from this session's NACK -> repair
+// delays (pipeline::media::repair_estimator, fed by rtx_timing); 17 ms until
+// enough samples exist, 0 when repairs arrive too late to be worth a hold.
+// The fixed 40 ms Balanced and 60 ms Patient presets were removed 2026-12-14
+// (each park holds the whole queue: a visible freeze on every damaged AU).
 pub(crate) static REPAIR_WINDOW_POLICY: std::sync::atomic::AtomicU8 =
-    std::sync::atomic::AtomicU8::new(2);
+    std::sync::atomic::AtomicU8::new(1);
+/// Auto mode's current park budget (µs), maintained by rtx_timing.
+pub(crate) static ADAPTIVE_BUDGET_US: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(super::repair_estimator::DEFAULT_BUDGET_US);
 
-// Runtime repair-window preset (settings: RepairWindow): 0 Off, 1 Short,
-// 2 Balanced, 3 Patient — written at stream start, read at damage time.
-// The preset only sets the park budget today; early expiry on backlog,
-// a one-shot extension and a half-window NACK refresh are future work.
 pub(crate) struct RepairPolicy {
     pub(crate) base_us: u64,
 }
@@ -853,23 +915,7 @@ pub(crate) struct RepairPolicy {
 pub(crate) fn repair_policy() -> RepairPolicy {
     let base_us = match REPAIR_WINDOW_POLICY.load(std::sync::atomic::Ordering::Relaxed) {
         0 => 0,
-        1 => 17_000,
-        3 => 60_000,
-        // Stage 6 (2026-11-26): RTT-aware Balanced window. The only RTT signal
-        // this fork has is the netprobe value (`probe_rtt_ms_x10`, stored at
-        // stream start) -- TWCC is send-only and SRTCP is encrypted, so there
-        // is no per-packet RTT. `clamp(RTT + 20 ms, 40 ms, 100 ms)`: the 40 ms
-        // floor keeps the measured radio tail (TWCC median 36-39 ms) covered
-        // when RTT is small, and the 100 ms cap stops a bad probe from parking
-        // an AU long enough to become visible latency. Presets Off/Short/
-        // Patient stay fixed; only the Balanced default is RTT-scaled.
-        _ => {
-            let rtt_ms = METRICS.probe_rtt_ms_x10.load(std::sync::atomic::Ordering::Relaxed) / 10;
-            rtt_ms
-                .saturating_mul(1000)
-                .saturating_add(20_000)
-                .clamp(40_000, 100_000)
-        }
+        _ => ADAPTIVE_BUDGET_US.load(std::sync::atomic::Ordering::Relaxed),
     };
     RepairPolicy { base_us }
 }
@@ -935,6 +981,40 @@ fn compute_holes(payloads: &[(u16, Vec<u8>)]) -> u16 {
 /// S5b/A4: same modular walk as `compute_holes` but returns the actual
 /// missing sequence ranges (inclusive). Only called when a hole exists
 /// (NACK side-channel emission) — never on the clean path.
+/// 0.5.39: how long a hole inside a not-yet-complete AU must last before it
+/// is NACKed ahead of the marker. Reordered packets on the Vita's Wi-Fi
+/// arrive 64 µs - 3 ms late (decrypted dumps, 2026-12-13).
+const EARLY_NACK_US: u64 = 4_000;
+
+/// `missing` minus every sequence number already inside `nacked`, as ranges.
+fn not_yet_nacked(missing: Vec<(u16, u16)>, nacked: &[(u16, u16)]) -> Vec<(u16, u16)> {
+    if nacked.is_empty() {
+        return missing;
+    }
+    let was_nacked = |seq: u16| {
+        nacked
+            .iter()
+            .any(|&(start, end)| seq.wrapping_sub(start) <= end.wrapping_sub(start))
+    };
+    let mut out: Vec<(u16, u16)> = Vec::new();
+    for (start, end) in missing {
+        let mut seq = start;
+        loop {
+            if !was_nacked(seq) {
+                match out.last_mut() {
+                    Some((_, last)) if last.wrapping_add(1) == seq => *last = seq,
+                    _ => out.push((seq, seq)),
+                }
+            }
+            if seq == end {
+                break;
+            }
+            seq = seq.wrapping_add(1);
+        }
+    }
+    out
+}
+
 fn compute_missing_ranges(payloads: &[(u16, Vec<u8>)]) -> Vec<(u16, u16)> {
     if payloads.len() <= 1 {
         return Vec::new();
@@ -1098,6 +1178,12 @@ struct AuBuilder {
     /// S5b/A4: whether this AU's intra-AU holes were already reported to the
     /// NACK side-channel (once per AU).
     nack_reported: bool,
+    /// 0.5.39: arrival time from which the AU has had an unfilled hole
+    /// before its marker; `None` while contiguous.
+    hole_since_us: Option<u64>,
+    /// 0.5.39: ranges NACKed early (a hole lasting `EARLY_NACK_US` before
+    /// the marker), so the marker-time report only adds new holes.
+    early_nacked: Vec<(u16, u16)>,
 }
 
 #[cfg(test)]
@@ -1437,6 +1523,41 @@ fn make_fu_a_end(slice_data: &[u8]) -> Vec<u8> {
     let mut payload = vec![0x5C, 0x41]; // FU indicator (NRI=2) + end bit, type 1
     payload.extend_from_slice(slice_data);
     payload
+}
+
+#[cfg(test)]
+#[test]
+fn reordered_au_start_before_marker_completes() {
+    // 2026-12-13 device shape (decrypted dump): middle fragments arrive first,
+    // the FU-A start lands late, then the end/marker. All packets present.
+    let mut assembler = AccessUnitAssembler::new_without_grace();
+    assert!(assembler.push(101, 9000, false, &make_fu_a_middle(&[0xAA; 8]), 1000).is_none());
+    assert!(assembler.push(102, 9000, false, &make_fu_a_middle(&[0xBB; 8]), 1050).is_none());
+    assert!(assembler.push(100, 9000, false, &make_fu_a_start(&[0x01; 8]), 1100).is_none());
+    match assembler.push(103, 9000, true, &make_fu_a_end(&[0xCC; 8]), 1150) {
+        Some(AssemblyOutcome::Complete(desc)) => {
+            assert!(desc.had_first_slice);
+            assert_eq!(desc.holes, 0);
+            assert_eq!(desc.packet_count, 4);
+        }
+        other => panic!("reordered start with all packets present must complete: {other:?}"),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn lost_au_start_stays_damaged() {
+    // A start bit on a packet that is NOT the lowest seq (the real first
+    // packet is still missing) must not upgrade the AU.
+    let mut assembler = AccessUnitAssembler::new_without_grace();
+    assert!(assembler.push(101, 9000, false, &make_fu_a_middle(&[0xAA; 8]), 1000).is_none());
+    // Second slice start at seq 103 > 101: not the AU's first packet.
+    assert!(assembler.push(102, 9000, false, &make_fu_a_end(&[0xBB; 8]), 1050).is_none());
+    assert!(assembler.push(103, 9000, false, &make_fu_a_start(&[0x01; 8]), 1100).is_none());
+    match assembler.push(104, 9000, true, &make_fu_a_end(&[0xCC; 8]), 1150) {
+        Some(AssemblyOutcome::Damaged(desc)) => assert!(!desc.had_first_slice),
+        other => panic!("AU whose first packet never arrived must stay damaged: {other:?}"),
+    }
 }
 
 #[cfg(test)]
@@ -1992,15 +2113,17 @@ fn test_event_stale_ts_packet_dropped_parity() {
         assert!(assembler.flush_due(14_001).is_none(), "park k");
         // Frame k+1 assembles holed (seq 4,5,7 marker ⇒ hole at 6).
         let p = [0x01, 0x00, 0x00];
-        let _ = assembler.push(4, 180000, false, &p, 20_000);
-        let _ = assembler.push(5, 180000, false, &p, 20_500);
-        assert!(assembler.push(7, 180000, true, &p, 21_000).is_none(), "k2 holed, waits");
+        // (Timeline sized for the 17 ms Short window: k parks at 14_001 and
+        // expires at 31_001; k2's boundary falls before that.)
+        let _ = assembler.push(4, 180000, false, &p, 15_000);
+        let _ = assembler.push(5, 180000, false, &p, 15_500);
+        assert!(assembler.push(7, 180000, true, &p, 16_000).is_none(), "k2 holed, waits");
         // k2's rule-2 boundary: slot busy ⇒ damaged resolve NOW (no park).
-        assert!(assembler.flush_due(34_001).is_none(), "k2 damaged, queued; parked gate holds");
+        assert!(assembler.flush_due(28_001).is_none(), "k2 damaged, queued; parked gate holds");
         assert_eq!(METRICS.grace_held.load(Ordering::Relaxed), held0 + 1, "k2 NOT parked");
         assert!(assembler.poll_outcome().is_none(), "gate: k still parked");
         // k expires ⇒ k damaged FIRST (older), then k2 damaged.
-        assert!(assembler.flush_due(54_002).is_none(), "k expiry queued");
+        assert!(assembler.flush_due(31_002).is_none(), "k expiry queued");
         match assembler.poll_outcome() {
             Some(AssemblyOutcome::Damaged(desc)) => assert_eq!(desc.rtp_ts, 90000, "k first"),
             other => panic!("expected k Damaged, got {other:?}"),
@@ -2040,8 +2163,9 @@ fn test_event_stale_ts_packet_dropped_parity() {
         assert!(assembler.push(0xFFEE, 90000, true, &cont2, 1500).is_none(), "parks at marker (leading loss)");
         assert!(assembler.grace_parked.is_some(), "parked via leading-loss door");
         assert_eq!(METRICS.grace_held.load(Ordering::Relaxed), held0 + 1);
-        // RTX brings the true start: fill ⇒ had_first_slice upgraded ⇒ Complete.
-        match assembler.push(0xFFEC, 90000, false, &start, 20_000).unwrap() {
+        // RTX brings the true start (within the 17 ms window): fill ⇒
+        // had_first_slice upgraded ⇒ Complete.
+        match assembler.push(0xFFEC, 90000, false, &start, 10_000).unwrap() {
             AssemblyOutcome::Complete(desc) => {
                 assert!(desc.had_first_slice, "v2.2: start packet upgraded had_first_slice");
                 assert_eq!(desc.packet_count, 3);
@@ -2112,8 +2236,8 @@ fn test_event_stale_ts_packet_dropped_parity() {
         );
         assert!(assembler.grace_parked.is_some());
         assert_eq!(METRICS.grace_filled.load(Ordering::Relaxed), filled0, "no premature fill count");
-        // Marker RTX lands ⇒ Complete.
-        match assembler.push(3, 90000, true, &cont, 40_000).unwrap() {
+        // Marker RTX lands (park deadline 20_000 + 17 ms) ⇒ Complete.
+        match assembler.push(3, 90000, true, &cont, 35_000).unwrap() {
             AssemblyOutcome::Complete(desc) => {
                 assert_eq!(desc.packet_count, 4);
                 assert_eq!(desc.rtp_ts, 90000);
@@ -2148,3 +2272,46 @@ fn test_event_stale_ts_packet_dropped_parity() {
         assert_eq!(METRICS.grace_expired.load(Ordering::Relaxed), expired0 + 1);
         assert_eq!(METRICS.grace_held.load(Ordering::Relaxed), held0 + 1);
     }
+
+#[cfg(test)]
+mod early_nack_tests {
+    use super::*;
+
+    const START: [u8; 3] = [0x1C, 0x80, 0xBB]; // FU-A start
+    const CONT: [u8; 3] = [0x1C, 0x00, 0xAA]; // FU-A continuation
+
+    #[test]
+    fn a_reordered_packet_is_not_nacked() {
+        let mut a = AccessUnitAssembler::new();
+        let _ = a.push(0, 90_000, false, &START, 1_000);
+        let _ = a.push(2, 90_000, false, &CONT, 1_500); // hole at 1
+        let _ = a.flush_due(3_000);
+        let _ = a.push(1, 90_000, false, &CONT, 3_200); // late original, 1.7 ms
+        let _ = a.flush_due(10_000);
+        assert!(a.take_nack_ranges().is_empty());
+    }
+
+    #[test]
+    fn a_lasting_hole_is_nacked_before_the_marker_and_only_once() {
+        let mut a = AccessUnitAssembler::new();
+        let _ = a.push(0, 90_000, false, &START, 1_000);
+        let _ = a.push(2, 90_000, false, &CONT, 1_500); // hole at 1
+        let _ = a.flush_due(5_000); // 3.5 ms: not yet
+        assert!(a.take_nack_ranges().is_empty());
+        let _ = a.flush_due(5_600); // 4.1 ms: NACK now, no marker yet
+        assert_eq!(a.take_nack_ranges(), vec![(1, 1)]);
+        let _ = a.flush_due(9_000);
+        assert!(a.take_nack_ranges().is_empty(), "no repeat before the marker");
+        // Marker arrives with seq 4 also missing: only the new hole is reported.
+        let _ = a.push(3, 90_000, false, &CONT, 9_500);
+        let _ = a.push(5, 90_000, true, &CONT, 9_800);
+        assert_eq!(a.take_nack_ranges(), vec![(4, 4)]);
+    }
+
+    #[test]
+    fn not_yet_nacked_subtracts_ranges() {
+        assert_eq!(not_yet_nacked(vec![(1, 5)], &[(2, 3)]), vec![(1, 1), (4, 5)]);
+        assert_eq!(not_yet_nacked(vec![(1, 1)], &[(1, 1)]), vec![]);
+        assert_eq!(not_yet_nacked(vec![(0xFFFE, 1)], &[(0xFFFF, 0)]), vec![(0xFFFE, 0xFFFE), (1, 1)]);
+    }
+}

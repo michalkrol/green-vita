@@ -13,20 +13,30 @@ pub enum Command {
     /// detector opens this overlay focused here.
     ReconnectStream,
     Settings,
+    /// 0.5.12: automated round-trip latency probe (6 Xbox-button presses).
+    LatencyTest,
     /// Tear the stream down and return to the in-app list; the app keeps running.
     ExitGame,
     /// Tear the stream down (same as `ExitGame`), then exit the process to LiveArea.
     QuitApp,
 }
 
-pub const MENU_ITEMS: [Command; 6] = [
-    Command::Resume,
-    Command::PressGuideButton,
-    Command::ReconnectStream,
-    Command::Settings,
-    Command::ExitGame,
-    Command::QuitApp,
-];
+/// The in-stream menu. The latency probe presses the Xbox button six times
+/// and reports only into metrics.csv, so it is listed only with the hidden
+/// `dev_tools` setting.
+pub(crate) fn menu_items(dev_tools: bool) -> Vec<Command> {
+    let mut items = vec![
+        Command::Resume,
+        Command::PressGuideButton,
+        Command::ReconnectStream,
+        Command::Settings,
+    ];
+    if dev_tools {
+        items.push(Command::LatencyTest);
+    }
+    items.extend([Command::ExitGame, Command::QuitApp]);
+    items
+}
 
 /// Row the stall detector focuses when it auto-opens this overlay (Reconnect).
 pub(crate) const STALL_FOCUS_INDEX: usize = 2;
@@ -38,6 +48,7 @@ impl Command {
             Self::PressGuideButton => "\u{2302}",
             Self::ReconnectStream => "\u{27f3}",
             Self::Settings => "\u{2699}",
+            Self::LatencyTest => "\u{23f1}",
             Self::ExitGame => "\u{2715}",
             Self::QuitApp => "\u{2716}",
         }
@@ -50,6 +61,7 @@ impl Command {
             Self::PressGuideButton => i18n.text("paused-xbox-guide"),
             Self::ReconnectStream => i18n.text("paused-reconnect"),
             Self::Settings => i18n.text("menu-settings"),
+            Self::LatencyTest => i18n.text("paused-latency-test"),
             Self::ExitGame => i18n.text("paused-exit-stream"),
             Self::QuitApp => i18n.text("paused-quit-app"),
         }
@@ -97,7 +109,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
                 AppState::Streaming(streaming) => streaming.pause_selected,
                 _ => 0,
             };
-            for (index, item) in MENU_ITEMS.iter().copied().enumerate() {
+            for (index, item) in menu_items(app.settings.dev_tools).into_iter().enumerate() {
                 if index > 0 {
                     ui.add_space(6.0);
                 }
@@ -160,14 +172,16 @@ fn overlay_row(
             egui::pos2(rect.min.x + ICON_COLUMN_WIDTH / 2.0, rect.center().y),
             egui::Align2::CENTER_CENTER,
             icon,
-            font_id.clone(),
+            font_id,
             text_color,
         );
-        ui.painter().text(
+        crate::app::ui::widgets::fitted_text(
+            ui.painter(),
             egui::pos2(rect.min.x + ICON_COLUMN_WIDTH, rect.center().y),
             egui::Align2::LEFT_CENTER,
             label,
-            font_id,
+            16.0,
+            rect.width() - ICON_COLUMN_WIDTH - 8.0,
             text_color,
         );
     }
@@ -175,13 +189,15 @@ fn overlay_row(
     response
 }
 
-/// One dim hint line under the menu: the gestures that open this menu and
-/// reach the host guide, depending on the in-stream control settings.
+/// Dim hint lines under the menu, one per gesture (joined they wrap to three
+/// lines in most languages): the gesture that opens this menu, and the PS
+/// button's when it is captured.
 fn footer_hint(i18n: &I18n, app: &App) -> String {
     let mut hint = i18n.text("paused-hint-view");
     if app.settings.ps_button_capture {
-        hint.push_str(" · ");
-        hint.push_str(&i18n.text("paused-hint-ps"));
+        hint.push('\n');
+        // "tap = … · hold = …": one line per gesture.
+        hint.push_str(&i18n.text("paused-hint-ps").replace(" · ", "\n"));
     }
     hint
 }
@@ -197,22 +213,23 @@ impl App {
         }) else {
             return Ok(());
         };
+        let items = menu_items(self.settings.dev_tools);
         match command {
             InputCommand::MoveUp => {
                 if let AppState::Streaming(streaming) = &mut self.state {
                     streaming.pause_selected =
-                        crate::app::command::move_prev(selected, MENU_ITEMS.len());
+                        crate::app::command::move_prev(selected, items.len());
                 }
             }
             InputCommand::MoveDown => {
                 if let AppState::Streaming(streaming) = &mut self.state {
                     streaming.pause_selected =
-                        crate::app::command::move_next(selected, MENU_ITEMS.len());
+                        crate::app::command::move_next(selected, items.len());
                 }
             }
             InputCommand::MoveLeft | InputCommand::MoveRight => {}
             InputCommand::Confirm => {
-                let command = MENU_ITEMS
+                let command = items
                     .get(selected)
                     .copied()
                     .unwrap_or(Command::ExitGame);
@@ -246,6 +263,14 @@ impl App {
                     streaming.press_guide_button();
                 }
                 self.menu.open = false;
+            }
+            Command::LatencyTest => {
+                if let Some(streaming) = self.state.streaming_mut() {
+                    streaming.set_paused(false);
+                }
+                self.menu.open = false;
+                crate::api::streaming::rtc::probe::REQUESTED
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
             }
             Command::ExitGame => {
                 self.exit_stream().await;

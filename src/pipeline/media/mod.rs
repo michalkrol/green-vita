@@ -17,3 +17,4 @@ pub mod nal;
 pub mod assembler;
 pub mod gop;
 pub mod freshness;
+pub(crate) mod repair_estimator;

@@ -1,4 +1,27 @@
-# Design Notes — PS Vita xHome Streaming Client (stage 8 redo)
+# Design notes: PS Vita xHome streaming (November 2026 investigation log)
+
+> **Historical record.** These notes capture what was measured and decided
+> during the November 2026 investigation (stage 8). The measurements still
+> explain the design, but several mechanisms described here have since been
+> removed or replaced:
+> - **Damage policies** (LowLatency/Balanced/Quality, §6), the **latency
+>   profile** and the **micro jitter-buffer settings** (§5) are gone. Damaged
+>   frames are now handled by **Loss repair: Auto/Off**: the adaptive repair
+>   window waits for resent packets (NACK/RTX) only as long as they arrive in
+>   time on the connection (`src/pipeline/media/repair_estimator.rs`).
+> - **Grace v2 constants** (§4, `GRACE_BUDGET_US = 40 ms`) became that
+>   adaptive budget (3–45 ms, or 0).
+> - **REMB** code is removed (§1/§7 verdict stands: static `b=AS` cap only).
+> - **Decode pacing / AU-depth constants** (§3: `DECODE_PACE_SLEEP_MS`,
+>   `AU_QUEUE_MAX_DEPTH`…) no longer exist; the 0.5.x pipeline paces decode
+>   differently and drains decoder-held pictures at keyframes
+>   (`decoder_drain`).
+> - **TWCC-60** (§1/§7) is now the `twcc_feedback` setting: Auto = on for
+>   cloud, off for home.
+> - CSV column counts and names quoted here are historical; see
+>   [METRICS-CSV-REFERENCE.md](METRICS-CSV-REFERENCE.md) for the current file.
+>
+> Current settings: [README](../README.md#settings). Open work: [TODO.md](../TODO.md).
 
 **Source**: Synthesized from `HANDOFF-STAGE8-REDO.md` (entire), `TODO.md:5` (glossary), `TODO.md:6` (mini debug), and code review of `src/streaming/video/metrics.*`, `src/pipeline/media/assembler.rs`, `src/settings.rs`.
 

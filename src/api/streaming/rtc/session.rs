@@ -15,38 +15,32 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-const KEYFRAME_REQUEST_COOLDOWN: Duration = Duration::from_millis(300);
-/// Sustained keyframe demand means recovery is failing; spamming PLI/IDR requests
-/// every 300 ms overloads the console encoder and deepens its backlog.
-const KEYFRAME_STORM_WINDOW: Duration = Duration::from_secs(4);
-const KEYFRAME_STORM_THRESHOLD: usize = 3;
-const KEYFRAME_STORM_COOLDOWN: Duration = Duration::from_millis(2000);
-/// When measured glass lag stays above this for LAG_FLUSH_SUSTAIN, assume the
-/// console-side queue is backlogged and force an encoder reconfigure to flush it.
-const LAG_FLUSH_THRESHOLD_US: u64 = 150_000;
-const LAG_FLUSH_SUSTAIN: Duration = Duration::from_secs(1);
-const LAG_FLUSH_MIN_INTERVAL: Duration = Duration::from_secs(10);
-/// Independent trigger: each dropped access unit corresponds to a console-side
-/// shed/skip event whose pacer slip never recovers; flush after this many new
-/// drops even if the (re-anchoring) lag reading hasn't caught up.
-const DROP_FLUSH_THRESHOLD: u64 = 25;
-/// Gates the lag half of the backlog flush trigger.  The metric is being
-/// validated observe-only first: with this false the HUD shows live lag/lagMax
-/// while flush behaviour is unchanged (the drop-count trigger still applies).
-const LAG_FLUSH_ENABLED: bool = false;
+/// 0.5.23: set while the picture is frozen waiting for an IDR; the next
+/// keyframe request skips the storm cooldown (pipeline::keyframe).
+pub(crate) static KEYFRAME_URGENT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+/// 0.5.25: when the last IDR arrived (set by the video RTP stream).
+pub(crate) static LAST_IDR_AT: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+/// 0.5.25: requests younger than this after an IDR are held (the console
+/// answers them ~1.08 s late); see pipeline::keyframe.
+pub(crate) const KEYFRAME_AFTER_IDR_HOLDOFF_MS: u128 =
+    crate::pipeline::keyframe::AFTER_IDR_HOLDOFF_MS;
+
+pub(crate) fn last_idr_age_ms() -> Option<u128> {
+    LAST_IDR_AT
+        .lock()
+        .ok()
+        .and_then(|at| *at)
+        .map(|at| at.elapsed().as_millis())
+}
 const INITIAL_VIDEO_GRACE: Duration = Duration::from_millis(500);
 const INITIAL_VIDEO_KEYFRAME_INTERVAL: Duration = Duration::from_millis(500);
-/// When true, no keyframe requests are sent (initial watchdog, recovery PLI).
-/// Expect prolonged decode artifacts; resyncs wait for the console's own GOP IDR.
-const SUPPRESS_KEYFRAME_REQUESTS: bool = false;
 
 pub(crate) struct RtcSessionConfig {
     pub stun_server: &'static str,
     pub route_probe: &'static str,
     pub audio_sample_rate: u32,
     pub audio_payload_type: u8,
-    pub video_fps: u32,
-    pub video_bitrate_kbps: u32,
     pub decoder: DecoderConfig,
 }
 
@@ -65,9 +59,7 @@ pub(crate) trait RtcSessionBackend {
     );
     fn send_gamepad_frame(&mut self, peer: &mut RTCPeerConnection, frame: GamepadFrame) -> bool;
     fn send_pointer_event(&mut self, peer: &mut RTCPeerConnection, event: PointerEvent);
-    fn notify_keyframe_requested(&mut self, peer: &mut RTCPeerConnection);
     /// Provider hook to force a console-side stream/encoder reconfiguration.
-    fn notify_stream_flush(&mut self, peer: &mut RTCPeerConnection);
     fn server_video_size(&self) -> Option<(u32, u32)>;
     /// Optional provider-specific HUD suffix (handshake/input state etc.).
     fn debug_state(&self) -> String {
@@ -82,11 +74,7 @@ pub(crate) struct RtcSession<B: RtcSessionBackend> {
     pub connection_state: RTCPeerConnectionState,
     pub(crate) video: VideoReceiver,
     pub(crate) audio: AudioReceiver,
-    last_keyframe_request: Option<Instant>,
-    recent_keyframe_requests: Vec<Instant>,
-    lag_high_since: Option<Instant>,
-    last_lag_flush: Option<Instant>,
-    drops_at_last_flush: u64,
+    keyframe_gate: crate::pipeline::keyframe::KeyframeGate,
     initial_video_watchdog_started_at: Option<Instant>,
     last_initial_video_keyframe_request: Option<Instant>,
     pub status: String,
@@ -101,12 +89,7 @@ impl<B: RtcSessionBackend> RtcSession<B> {
     ) -> Result<Self> {
         let transport =
             RtcTransport::bind(&mut peer, config.stun_server, config.route_probe).await?;
-        let mut video = VideoReceiver::new(
-            config.decoder,
-            direct_output,
-            config.video_fps,
-            config.video_bitrate_kbps,
-        )?;
+        let mut video = VideoReceiver::new(config.decoder, direct_output)?;
         // Fresh session: clear the per-session metrics and the slip anchor so the first
         // CSV rows cannot report the previous session's values.
         crate::streaming::video::metrics::reset_session_metrics();
@@ -126,8 +109,6 @@ impl<B: RtcSessionBackend> RtcSession<B> {
                 vitasdk_sys::scePowerGetUsingWireless(),
             );
         }
-        // Initialize the RAM-buffered RTP dump log for this session.
-        crate::streaming::video::rtp_dump_log::init_rtp_dump();
         video.reset_lag_anchor();
 
         Ok(Self {
@@ -137,11 +118,9 @@ impl<B: RtcSessionBackend> RtcSession<B> {
             connection_state: RTCPeerConnectionState::New,
             video,
             audio: AudioReceiver::new(config.audio_sample_rate, config.audio_payload_type),
-            last_keyframe_request: None,
-            recent_keyframe_requests: Vec::new(),
-            lag_high_since: None,
-            last_lag_flush: None,
-            drops_at_last_flush: 0,
+            keyframe_gate: crate::pipeline::keyframe::KeyframeGate::new(
+                crate::pipeline::keyframe::HOLDOFF_AT_START.load(Ordering::Relaxed),
+            ),
             initial_video_watchdog_started_at: None,
             last_initial_video_keyframe_request: None,
             status: "Negotiating WebRTC connection".to_owned(),
@@ -192,19 +171,24 @@ impl<B: RtcSessionBackend> RtcSession<B> {
         {
             let _ = self.peer.handle_timeout(now);
         }
-        if !SUPPRESS_KEYFRAME_REQUESTS && self.initial_video_keyframe_due(now) {
+        if self.initial_video_keyframe_due(now) {
             eprintln!("No initial video RTP after WebRTC connected; requesting a keyframe");
             keyframe_requested = true;
+        }
+        // 0.5.16: a decoder drain waits for an IDR (see streaming::video::drain).
+        if crate::streaming::video::drain::DRAIN_KEYFRAME_REQUEST.swap(false, Ordering::Relaxed) {
+            keyframe_requested = true;
+            // 0.5.28: a pending drain is latency on screen; its re-asks (every
+            // 300 ms) skip the 2 s storm cooldown like a freeze's do.
+            KEYFRAME_URGENT.store(true, Ordering::Relaxed);
         }
         self.request_keyframe(keyframe_requested, now);
         // REMB-only feedback experiment: RTCP stays otherwise silent (no RR/SR),
         // but browsers continuously refresh the console's bandwidth estimate and
         // stay smooth; every prior REMB test was confounded by NACK/loss loops.
-        self.video.send_remb(&mut self.peer, now);
         self.video.send_twcc(&mut self.peer, now);
         self.video.send_rr(&mut self.peer, now);
         self.video.send_nack(&mut self.peer, now);
-        self.maybe_flush_backlog(now);
         if let Some(status) = self.video.status(now) {
             let debug_state = self.backend.debug_state();
             self.status = if let Some((width, height)) = self.backend.server_video_size() {
@@ -317,72 +301,33 @@ impl<B: RtcSessionBackend> RtcSession<B> {
     }
 
     fn request_keyframe(&mut self, requested: bool, now: Instant) {
-        if !requested || SUPPRESS_KEYFRAME_REQUESTS {
-            return;
-        }
-        self.recent_keyframe_requests
-            .retain(|at| now.duration_since(*at) < KEYFRAME_STORM_WINDOW);
-        let cooldown = if self.recent_keyframe_requests.len() >= KEYFRAME_STORM_THRESHOLD {
-            KEYFRAME_STORM_COOLDOWN
-        } else {
-            KEYFRAME_REQUEST_COOLDOWN
-        };
-        let cooldown_elapsed = self.last_keyframe_request.is_none_or(|requested_at| {
-            now.duration_since(requested_at) >= cooldown
-        });
-        if !cooldown_elapsed {
-            return;
-        }
-
-        self.recent_keyframe_requests.push(now);
-        self.last_keyframe_request = Some(now);
-        // Perf-plan stage 0 probe: count keyframe requests actually sent
-        // (after the cooldown gate), so IDRs-per-request can be computed.
-        crate::streaming::video::metrics::METRICS
-            .kf_req
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        self.backend.notify_keyframe_requested(&mut self.peer);
-        self.video.request_keyframe(&mut self.peer);
-    }
-
-    /// Sustained high measured lag means the console queue is backlogged (client
-    /// pipeline is otherwise clean). Force an encoder reconfigure to flush it and
-    /// re-anchor the HUD so post-flush drift stays measurable.
-    fn maybe_flush_backlog(&mut self, now: Instant) {
+        use crate::pipeline::keyframe::Verdict;
         use crate::streaming::video::metrics::METRICS;
-        if self.connection_state != RTCPeerConnectionState::Connected {
-            return;
+        let urgent = KEYFRAME_URGENT.swap(false, Ordering::Relaxed);
+        match self.keyframe_gate.poll(now, requested, urgent, last_idr_age_ms()) {
+            Verdict::Held {
+                newly: true,
+                idr_age_ms,
+            } => crate::streaming::video::drain::note(|| {
+                format!("kf request held: last idr {idr_age_ms}ms ago")
+            }),
+            Verdict::Send { urgent_in_storm } => {
+                if urgent_in_storm {
+                    METRICS.kf_urgent.fetch_add(1, Ordering::Relaxed);
+                }
+                // Perf-plan stage 0 probe: keyframe requests actually sent.
+                METRICS.kf_req.fetch_add(1, Ordering::Relaxed);
+                // Only the RTCP PLI (0.5.10): the control channel's
+                // `videoKeyframeRequested` sent alongside got some requests
+                // answered twice (1.3-1.4 IDRs per request).
+                self.video.request_keyframe(&mut self.peer);
+            }
+            _ => {}
         }
-        let total_drops = self.video.total_drops();
-        let drops_since_flush = total_drops.saturating_sub(self.drops_at_last_flush);
-        let lag_us = METRICS.stream_lag_us.load(Ordering::Relaxed);
-        let lag_eligible = LAG_FLUSH_ENABLED && lag_us >= LAG_FLUSH_THRESHOLD_US;
-        let eligible = lag_eligible || drops_since_flush >= DROP_FLUSH_THRESHOLD;
-        if !eligible {
-            // Only an eligible stretch counts toward the sustain window; without
-            // this reset a single eligible instant would permanently satisfy
-            // LAG_FLUSH_SUSTAIN and flush on the next eligible tick.
-            self.lag_high_since = None;
-            return;
+        if let Some(answer_ms) = self.keyframe_gate.take_learned() {
+            crate::streaming::video::drain::note(|| {
+                format!("kf holdoff learned: early request answered {answer_ms}ms late")
+            });
         }
-        let since = *self.lag_high_since.get_or_insert(now);
-        if now.duration_since(since) < LAG_FLUSH_SUSTAIN {
-            return;
-        }
-        if self
-            .last_lag_flush
-            .is_some_and(|at| now.duration_since(at) < LAG_FLUSH_MIN_INTERVAL)
-        {
-            return;
-        }
-        self.last_lag_flush = Some(now);
-        self.lag_high_since = None;
-        self.drops_at_last_flush = total_drops;
-        eprintln!(
-            "stream flush: lag={lag_us}us drops_since={drops_since_flush} total={total_drops}"
-        );
-        METRICS.flushes.fetch_add(1, Ordering::Relaxed);
-        self.backend.notify_stream_flush(&mut self.peer);
-        self.video.reset_lag_anchor();
     }
 }

@@ -14,6 +14,22 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const PUMP_SLEEP: Duration = Duration::from_millis(1);
+
+/// 0.5.9: minimum gap between gamepad packets whose BUTTONS are unchanged
+/// (stick/trigger-only changes). Since 0.5.6 the pad is sampled every 1 ms and
+/// the analog values change on almost every sample, which could send up to
+/// ~1000 input packets/s (the browser client sends ~60). Button changes are
+/// never delayed; analog-only updates go at most every 4 ms (the pre-0.5.6
+/// sampling rate). The slot keeps being refreshed, so the newest state is
+/// what goes out once the gap has passed.
+const ANALOG_ONLY_MIN_GAP: Duration = Duration::from_millis(4);
+
+/// 2026-12-13: wakes the RTC pump as soon as the UI thread stores a changed
+/// gamepad state, instead of at its next PUMP_SLEEP tick (avg ~0.5-1 ms of
+/// button-to-send delay). One streaming session at a time, so a process-wide
+/// Notify is enough; a stored permit just makes the next wait return at once.
+static GAMEPAD_READY: std::sync::LazyLock<tokio::sync::Notify> =
+    std::sync::LazyLock::new(tokio::sync::Notify::new);
 const PUMP_ERROR_SLEEP: Duration = Duration::from_millis(100);
 const GAMEPAD_PULSE_DURATION: Duration = Duration::from_millis(100);
 const GAMEPAD_REFRESH_INTERVAL: Duration = Duration::from_millis(50);
@@ -56,6 +72,8 @@ pub struct RtcWorker {
     latest_gamepad: Arc<Mutex<Option<SampledGamepadFrame>>>,
     gamepad_pulses: Arc<Mutex<VecDeque<GamepadFrame>>>,
     pub(crate) direct_video_output: Arc<DirectVideoOutput>,
+    /// Last gamepad state stored, to wake the pump only on a change.
+    last_stored_gamepad: Mutex<Option<GamepadFrame>>,
 }
 
 impl RtcWorker {
@@ -69,13 +87,7 @@ impl RtcWorker {
         let worker_latest_gamepad = Arc::clone(&latest_gamepad);
         let gamepad_pulses = Arc::new(Mutex::new(VecDeque::new()));
         let worker_gamepad_pulses = Arc::clone(&gamepad_pulses);
-        let direct_video_output = Arc::new(DirectVideoOutput::new(
-            HW_OUTPUT_WIDTH,
-            HW_OUTPUT_HEIGHT,
-            // Same source as run_worker_thread's RtcSessionConfig below — the
-            // SDL video textures must be created in the decoder's output format.
-            provider.session_config().decoder.color_profile,
-        ));
+        let direct_video_output = Arc::new(DirectVideoOutput::new(HW_OUTPUT_WIDTH, HW_OUTPUT_HEIGHT));
         let worker_direct_video_output = Arc::clone(&direct_video_output);
 
         std::thread::Builder::new()
@@ -117,8 +129,6 @@ impl RtcWorker {
                     }
                 }
                 crate::streaming::video::metrics::flush_csv_log();
-                // Flush the RAM-buffered RTP dump log to ux0: at session end.
-                crate::streaming::video::rtp_dump_log::flush_rtp_dump();
             })
             .context("failed to spawn RTC worker thread")?;
 
@@ -130,6 +140,7 @@ impl RtcWorker {
             latest_gamepad,
             gamepad_pulses,
             direct_video_output,
+            last_stored_gamepad: Mutex::new(None),
         })
     }
 
@@ -141,8 +152,22 @@ impl RtcWorker {
     }
 
     pub fn send_gamepad_frame(&self, frame: GamepadFrame) {
+        let changed = self
+            .last_stored_gamepad
+            .lock()
+            .map(|mut last| {
+                let changed = last.as_ref() != Some(&frame);
+                if changed {
+                    *last = Some(frame.clone());
+                }
+                changed
+            })
+            .unwrap_or(true);
         if let Ok(mut latest) = self.latest_gamepad.lock() {
             *latest = Some(SampledGamepadFrame { frame });
+        }
+        if changed {
+            GAMEPAD_READY.notify_one();
         }
     }
 
@@ -163,8 +188,6 @@ impl Drop for RtcWorker {
         // Flush the RAM-buffered metrics CSV log to ux0: at session end.
         // This is the ONLY ux0: write path; no filesystem I/O during the session.
         crate::streaming::video::metrics::flush_csv_log();
-        // Flush the RAM-buffered RTP dump log to ux0: at session end.
-        crate::streaming::video::rtp_dump_log::flush_rtp_dump();
         send_lossy(&self.commands_tx, RtcWorkerCommand::Stop);
     }
 }
@@ -227,6 +250,12 @@ fn prioritize_rtc_thread() {
             vitasdk_sys::SCE_KERNEL_CPU_MASK_USER_1 as i32,
         )
     };
+    crate::shell::power::note_thread_pin(
+        "rtc",
+        vitasdk_sys::SCE_KERNEL_CPU_MASK_USER_1,
+        affinity_result,
+        false,
+    );
     if affinity_result < 0 {
         eprintln!("Failed to pin RTC thread to user CPU 1: {affinity_result:#x}");
     }
@@ -263,10 +292,19 @@ async fn run_session<B: super::session::RtcSessionBackend>(
             let _ = session.close();
             return Ok(());
         }
-        let pulses = gamepad_pulses
+        let mut pulses = gamepad_pulses
             .lock()
             .map(|mut pulses| pulses.drain(..).collect::<Vec<_>>())
             .unwrap_or_default();
+        // 0.5.12 latency probe: an automated Xbox-button press.
+        if super::probe::poll_press(Instant::now()) {
+            let menu = super::probe::BUTTON.load(std::sync::atomic::Ordering::Relaxed) == 1;
+            pulses.push(GamepadFrame {
+                nexus: if menu { 0.0 } else { 1.0 },
+                menu: if menu { 1.0 } else { 0.0 },
+                ..Default::default()
+            });
+        }
         let pulse_started = !pulses.is_empty();
         for frame in pulses {
             active_gamepad_pulse = Some((frame, Instant::now() + GAMEPAD_PULSE_DURATION));
@@ -292,6 +330,8 @@ async fn run_session<B: super::session::RtcSessionBackend>(
                 // Guide/Nexus is currently the only pulsed input. Keep it asserted while normal
                 // gamepad frames continue to flow instead of immediately overwriting the press.
                 sampled.frame.nexus = sampled.frame.nexus.max(pulse.nexus);
+                // 0.5.15: the latency probe may pulse Menu instead.
+                sampled.frame.menu = sampled.frame.menu.max(pulse.menu);
                 send_sampled_gamepad_frame(
                     &mut session,
                     sampled,
@@ -380,6 +420,7 @@ async fn run_session<B: super::session::RtcSessionBackend>(
                 readable.context("failed waiting for WebRTC UDP socket")?;
             }
             _ = session.video.decoder.result_ready.notified() => {}
+            _ = GAMEPAD_READY.notified() => {}
             _ = tokio::time::sleep(PUMP_SLEEP) => {}
         }
     }
@@ -398,13 +439,42 @@ fn send_sampled_gamepad_frame<B: super::session::RtcSessionBackend>(
     if !force && unchanged_and_fresh {
         return;
     }
+    let analog_only_too_soon = last_sent.as_ref().is_some_and(|(previous, sent_at)| {
+        same_buttons(previous, &sampled.frame) && now.duration_since(*sent_at) < ANALOG_ONLY_MIN_GAP
+    });
+    if !force && analog_only_too_soon {
+        return;
+    }
 
     if session
         .backend
         .send_gamepad_frame(&mut session.peer, sampled.frame.clone())
     {
+        crate::streaming::video::metrics::METRICS
+            .input_sent
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         *last_sent = Some((sampled.frame, now));
     }
+}
+
+/// True when every digital control matches (sticks and triggers may differ).
+fn same_buttons(a: &GamepadFrame, b: &GamepadFrame) -> bool {
+    a.gamepad_index == b.gamepad_index
+        && a.nexus == b.nexus
+        && a.menu == b.menu
+        && a.view == b.view
+        && a.a == b.a
+        && a.b == b.b
+        && a.x == b.x
+        && a.y == b.y
+        && a.dpad_up == b.dpad_up
+        && a.dpad_down == b.dpad_down
+        && a.dpad_left == b.dpad_left
+        && a.dpad_right == b.dpad_right
+        && a.left_shoulder == b.left_shoulder
+        && a.right_shoulder == b.right_shoulder
+        && a.left_thumb == b.left_thumb
+        && a.right_thumb == b.right_thumb
 }
 
 fn drain_commands<B: super::session::RtcSessionBackend>(

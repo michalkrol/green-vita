@@ -35,6 +35,14 @@ pub static STRICT: AtomicBool = AtomicBool::new(false);
 /// straight into our buffer; present hands it to SetFrameBuf(IMMEDIATE).
 pub static DIRECT_MODE: AtomicBool = AtomicBool::new(true);
 
+/// B4 (2026-12-13, PIPELINE-REDESIGN-2026-12-13.md §2): set by the UI loop
+/// every iteration. True while the stream is on screen in direct mode with no
+/// UI to draw (no menu, HUD or spinner overlay): the decoder thread then calls
+/// `sceDisplaySetFrameBuf(IMMEDIATE)` itself right after each decode and the UI
+/// loop does not present. Removes the decoder -> RTC -> session -> UI-tick
+/// hand-off (`display_pickup` ~13 ms) and the 2-slot ring wait.
+pub static DECODER_PRESENTS: AtomicBool = AtomicBool::new(false);
+
 static OK: AtomicU64 = AtomicU64::new(0);
 static FALLBACK: AtomicU64 = AtomicU64::new(0);
 static LAST_REPORT_MS: AtomicU64 = AtomicU64::new(0);

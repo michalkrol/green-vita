@@ -1,27 +1,36 @@
 mod decoder;
+pub(crate) mod drain;
+pub(crate) mod rtx_timing;
 pub(crate) mod memory;
 pub(crate) mod metrics;
 pub(crate) mod worker;
 pub(crate) mod metrics_log;
-pub(crate) mod rtp_dump_log;
 
 pub const STREAM_WIDTH: u32 = 1280;
 pub const STREAM_HEIGHT: u32 = 720;
 pub const HW_OUTPUT_WIDTH: u32 = 960;
 pub const HW_OUTPUT_HEIGHT: u32 = 544;
+
 pub(crate) const DEFAULT_VIDEO_FPS: u32 = 30;
 pub(crate) const UNLOCKED_VIDEO_FPS: u32 = 60;
-pub(crate) const NUM_TEXTURES: usize = 3;
-/// Display ring size. Index `NUM_DISPLAY_TEXTURES` (the last texture) is the
+/// B4 (2026-12-13): 4 display buffers + 1 scratch. With the decoder flipping
+/// the display itself (`direct_present::DECODER_PRESENTS`), excluding the
+/// displayed and the previously displayed buffer still leaves 2 free, so the
+/// decoder never waits for the display.
+pub(crate) const NUM_TEXTURES: usize = 5;
+/// Display ring size. Index `SCRATCH_TEXTURE` (the last texture) is the
 /// decoder-private scratch target used to retire stale access units; it is
 /// never displayed, so the ring bookkeeping below ignores it.
 pub(crate) const NUM_DISPLAY_TEXTURES: usize = NUM_TEXTURES - 1;
+/// The UI-presented path (menus, HUD, SDL mode) keeps the original 2-slot ring
+/// so its pending/displayed handshake behaves exactly as before B4.
+pub(crate) const LEGACY_DISPLAY_TEXTURES: usize = 2;
+pub(crate) const SCRATCH_TEXTURE: usize = NUM_TEXTURES - 1;
 
 pub use memory::reserve_decoder_cdram;
 pub use metrics::video_performance_summary;
 pub use worker::VideoDecodeWorker;
 
-use crate::settings::ColorProfile;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -55,13 +64,10 @@ pub(crate) struct DirectVideoOutput {
     pub(crate) decoder_ready: AtomicBool,
     pub(crate) width: u32,
     pub(crate) height: u32,
-    /// Hardware decoder output profile; the SDL renderer creates the direct
-    /// video textures in the matching pixel format (shell/surface.rs).
-    pub(crate) color_profile: ColorProfile,
 }
 
 impl DirectVideoOutput {
-    pub(crate) fn new(width: u32, height: u32, color_profile: ColorProfile) -> Self {
+    pub(crate) fn new(width: u32, height: u32) -> Self {
         Self {
             state: Mutex::new(DirectVideoOutputState {
                 targets: None,
@@ -74,7 +80,6 @@ impl DirectVideoOutput {
             decoder_ready: AtomicBool::new(false),
             width,
             height,
-            color_profile,
         }
     }
 
@@ -118,21 +123,6 @@ impl DirectVideoOutput {
         }
     }
 
-    /// Releases a decoded frame intentionally omitted by the presentation-rate limiter.
-    /// The currently displayed texture remains unchanged, so the decoder cannot overwrite it.
-    pub(crate) fn discard_pending(&self, index: usize, generation: u64) {
-        let mut discarded = false;
-        if let Ok(mut state) = self.state.lock()
-            && state.pending == Some((index, generation))
-        {
-            state.pending = None;
-            discarded = true;
-        }
-        if discarded {
-            self.frame_displayed.notify_one();
-        }
-    }
-
     pub(super) fn lock_decode_target(&self) -> Option<DirectVideoTargetGuard<'_>> {
         let mut state = self.state.lock().ok()?;
         let targets = state.targets?;
@@ -142,7 +132,7 @@ impl DirectVideoOutput {
         // be DMA-reading it from the previous VSYNC cycle.  Waiting one full
         // display interval before recycling that slot prevents texture-race
         // artifacts that appear as blocky corruption.
-        let free = (0..NUM_DISPLAY_TEXTURES).find(|&i| {
+        let free = (0..LEGACY_DISPLAY_TEXTURES).find(|&i| {
             state.displayed != Some(i)
                 && state.last_displayed != Some(i)
                 && state.pending.as_ref().map(|(idx, _)| *idx) != Some(i)
@@ -160,7 +150,7 @@ impl DirectVideoOutput {
                 })
                 .ok()?;
             state = waited;
-            (0..NUM_DISPLAY_TEXTURES).find(|&i| {
+            (0..LEGACY_DISPLAY_TEXTURES).find(|&i| {
                 state.displayed != Some(i)
                     && state.pending.as_ref().map(|(idx, _)| *idx) != Some(i)
             })?
@@ -173,10 +163,10 @@ impl DirectVideoOutput {
         })
     }
 
-    /// Perf-plan stage 3: non-blocking variant of `lock_decode_target` —
-    /// fast path only. Returns None when every texture is displayed, pending
-    /// or still DMA-read by the GPU, without waiting.
-    pub(super) fn try_lock_decode_target(&self) -> Option<DirectVideoTargetGuard<'_>> {
+    /// B4: target for a frame the decoder will present itself. Any of the 4
+    /// display buffers that is neither on screen, the previous screen buffer,
+    /// nor pending for the UI. Never waits: with 4 buffers at least 2 are free.
+    pub(super) fn lock_present_target(&self) -> Option<DirectVideoTargetGuard<'_>> {
         let state = self.state.lock().ok()?;
         let targets = state.targets?;
         let index = (0..NUM_DISPLAY_TEXTURES).find(|&i| {
@@ -203,12 +193,12 @@ impl DirectVideoOutput {
     pub(super) fn lock_scratch_target(&self) -> Option<DirectVideoTargetGuard<'_>> {
         let target = {
             let state = self.state.lock().ok()?;
-            *state.targets.as_ref()?.get(NUM_DISPLAY_TEXTURES)?
+            *state.targets.as_ref()?.get(SCRATCH_TEXTURE)?
         };
         Some(DirectVideoTargetGuard {
             state: None,
             target,
-            index: NUM_DISPLAY_TEXTURES,
+            index: SCRATCH_TEXTURE,
         })
     }
 }
@@ -223,6 +213,22 @@ pub(super) struct DirectVideoTargetGuard<'a> {
 }
 
 impl DirectVideoTargetGuard<'_> {
+    /// B4: the decoder has just put this buffer on screen itself. Records it as
+    /// displayed (the previous one becomes `last_displayed`, still protected)
+    /// and drops any UI-pending frame, which is older than this one.
+    pub(super) fn mark_presented(mut self) -> (usize, u64) {
+        let state = self
+            .state
+            .as_mut()
+            .expect("scratch target must never be presented");
+        state.next_generation = state.next_generation.wrapping_add(1);
+        let generation = state.next_generation;
+        state.last_displayed = state.displayed;
+        state.displayed = Some(self.index);
+        state.pending = None;
+        (self.index, generation)
+    }
+
     pub(super) fn publish(mut self) -> (usize, u64) {
         let state = self
             .state
@@ -247,6 +253,4 @@ pub struct DecoderConfig {
     pub decode_height: u32,
     pub output_width: u32,
     pub output_height: u32,
-    /// Hardware decoder output color profile (see `ColorProfile`).
-    pub color_profile: ColorProfile,
 }

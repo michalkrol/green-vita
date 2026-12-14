@@ -1,19 +1,24 @@
 //! PS Vita hardware H.264 decoder (`sceVideodec`/`sceAvcdec`).
 use super::memory::{CdramBlock, release_reserved_decoder_cdram};
 use super::{DecoderConfig, VideoTextureTarget};
-use crate::settings::ColorProfile;
 use anyhow::{Result, bail};
 use std::os::raw::c_void;
 use vitasdk_sys::*;
 
+/// Result of one `decode` call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DecodeStatus {
+    /// The decoder accepted the AU and returned no picture (`hw_buffered`).
+    Parked,
+    /// A picture was written to the target.
+    Picture,
+}
+
 // The idea of reducing the reference frames came from MattKC on his Vanilla project
 // Make sure to check it out, good content :)
 const AVCDEC_NUM_REF_FRAMES: u32 = 1;
-// AVCDEC and SDL's Vita GXM renderer both support RGB565 natively. At 960x544 this halves the
-// decoder-to-texture traffic from roughly 2 MiB to 1 MiB per frame, which matters at 60 FPS.
-// RGBA8888 (ColorProfile::Rgba8888) is the optional quality mode: true 8-bit channels, no
-// RGB565 dark-scene banding, at the cost of doubled per-frame decode output bandwidth.
-const RGB565_BYTES_PER_PIXEL: u32 = 2;
+// Output is always RGBA8888: the direct-present framebuffer is A8B8G8R8, and
+// RGB565 showed dark-scene banding (the RGB565 option was removed 2026-12-14).
 const RGBA8888_BYTES_PER_PIXEL: u32 = 4;
 
 struct AvcdecLibrary {
@@ -71,18 +76,34 @@ impl Drop for AvcdecLibrary {
     }
 }
 
-struct AvcdecDecoder(SceAvcdecCtrl);
+struct AvcdecDecoder {
+    ctrl: SceAvcdecCtrl,
+    /// False between a delete and a successful re-create (0.5.18 restart),
+    /// so drop never deletes a handle twice.
+    live: bool,
+}
+
+impl AvcdecDecoder {
+    fn delete(&mut self) {
+        if self.live {
+            self.live = false;
+            unsafe {
+                sceAvcdecDeleteDecoder(&mut self.ctrl);
+            }
+        }
+    }
+}
 
 impl Drop for AvcdecDecoder {
     fn drop(&mut self) {
-        unsafe {
-            sceAvcdecDeleteDecoder(&mut self.0);
-        }
+        self.delete();
     }
 }
 
 pub struct HwVideoDecoder {
     decoder: AvcdecDecoder,
+    /// Creation parameters, reused by `restart_in_place`.
+    query: SceAvcdecQueryDecoderInfo,
     _frame_memory: CdramBlock,
     _library: AvcdecLibrary,
     width: u32,
@@ -97,13 +118,8 @@ pub struct HwVideoDecoder {
 
 impl HwVideoDecoder {
     pub fn new(config: DecoderConfig) -> Result<Self> {
-        let (pixel_format, bytes_per_pixel) = match config.color_profile {
-            ColorProfile::Rgb565 => (SCE_AVCDEC_PIXELFORMAT_RGBA565 as u32, RGB565_BYTES_PER_PIXEL),
-            ColorProfile::Rgba8888 => (
-                SCE_AVCDEC_PIXELFORMAT_RGBA8888 as u32,
-                RGBA8888_BYTES_PER_PIXEL,
-            ),
-        };
+        let (pixel_format, bytes_per_pixel) =
+            (SCE_AVCDEC_PIXELFORMAT_RGBA8888 as u32, RGBA8888_BYTES_PER_PIXEL);
         unsafe {
             let library = AvcdecLibrary::initialize(config.decode_width, config.decode_height)?;
 
@@ -136,10 +152,14 @@ impl HwVideoDecoder {
             if ret < 0 {
                 bail!("sceAvcdecCreateDecoder failed: {ret:#x}");
             }
-            let decoder = AvcdecDecoder(decoder_control);
+            let decoder = AvcdecDecoder {
+                ctrl: decoder_control,
+                live: true,
+            };
 
             Ok(Self {
                 decoder,
+                query,
                 _frame_memory: frame_memory,
                 _library: library,
                 width: config.output_width,
@@ -150,96 +170,122 @@ impl HwVideoDecoder {
         }
     }
 
-    /// Decodes one Access Unit. Returns `false` if the hardware buffered it without producing a picture yet.
+    /// Decodes one Access Unit into `direct_target`. `Parked` if the hardware
+    /// kept it without producing a picture (sceAvcdec hands out at most one
+    /// picture per call, so a parked picture stays parked until the decoder
+    /// is restarted -- see `drain`).
     pub fn decode(
         &mut self,
         access_unit: &[u8],
         direct_target: VideoTextureTarget,
-    ) -> Result<bool> {
-        unsafe {
-            let au = SceAvcdecAu {
-                pts: SceVideodecTimeStamp {
-                    upper: 0xFFFFFFFF,
-                    lower: 0xFFFFFFFF,
-                },
-                dts: SceVideodecTimeStamp {
-                    upper: 0xFFFFFFFF,
-                    lower: 0xFFFFFFFF,
-                },
-                es: SceAvcdecBuf {
-                    pBuf: access_unit.as_ptr() as *mut c_void,
-                    size: access_unit.len() as u32,
-                },
-            };
+    ) -> Result<DecodeStatus> {
+        let no_timestamp = SceVideodecTimeStamp {
+            upper: 0xFFFFFFFF,
+            lower: 0xFFFFFFFF,
+        };
+        let au = SceAvcdecAu {
+            pts: no_timestamp,
+            dts: no_timestamp,
+            es: SceAvcdecBuf {
+                pBuf: access_unit.as_ptr() as *mut c_void,
+                size: access_unit.len() as u32,
+            },
+        };
 
-            let output_ptr = direct_target.ptr as *mut u8;
-            let output_pitch = direct_target.pitch / self.bytes_per_pixel;
-            let output_capacity = direct_target.capacity;
-            if output_pitch < self.width {
-                bail!(
-                    "direct video texture pitch {output_pitch} is smaller than {}",
-                    self.width
-                );
-            }
+        let output_ptr = direct_target.ptr as *mut u8;
+        let output_pitch = direct_target.pitch / self.bytes_per_pixel;
+        let output_capacity = direct_target.capacity;
+        if output_pitch < self.width {
+            bail!(
+                "direct video texture pitch {output_pitch} is smaller than {}",
+                self.width
+            );
+        }
 
-            let mut picture = SceAvcdecPicture {
-                size: size_of::<SceAvcdecPicture>() as u32,
-                frame: SceAvcdecFrame {
-                    pixelType: self.pixel_format,
-                    framePitch: output_pitch,
-                    frameWidth: self.width,
-                    frameHeight: self.height,
-                    horizontalSize: self.width,
-                    verticalSize: self.height,
-                    frameCropLeftOffset: 0,
-                    frameCropRightOffset: 0,
-                    frameCropTopOffset: 0,
-                    frameCropBottomOffset: 0,
-                    opt: SceAvcdecFrameOption {
-                        rgba: SceAvcdecFrameOptionRGBA {
-                            alpha: 0xff,
-                            cscCoefficient: 0,
-                            reserved: [0; 14],
-                        },
-                    },
-                    pPicture: [output_ptr.cast(), std::ptr::null_mut()],
-                },
-                info: std::mem::zeroed(),
-            };
-            let mut picture_ptr: *mut SceAvcdecPicture = &mut picture;
-            let mut array_picture = SceAvcdecArrayPicture {
-                numOfOutput: 0,
-                numOfElm: 1,
-                pPicture: &mut picture_ptr,
-            };
+        let mut picture = self.picture_template(output_ptr, output_pitch);
+        let mut picture_ptr = std::ptr::from_mut(&mut picture);
+        let mut array_picture = SceAvcdecArrayPicture {
+            numOfOutput: 0,
+            numOfElm: 1,
+            pPicture: &mut picture_ptr,
+        };
 
-            let ret = sceAvcdecDecode(&self.decoder.0, &au, &mut array_picture);
-            if ret < 0 {
-                bail!("sceAvcdecDecode failed: {ret:#x}");
-            }
-            if array_picture.numOfOutput == 0 {
-                return Ok(false);
-            }
+        let ret = unsafe { sceAvcdecDecode(&self.decoder.ctrl, &au, &mut array_picture) };
+        if ret < 0 {
+            bail!("sceAvcdecDecode failed: {ret:#x}");
+        }
+        if array_picture.numOfOutput == 0 {
+            return Ok(DecodeStatus::Parked);
+        }
 
-            // `framePitch` is in pixels. Validate the complete byte size before trusting the
-            // decoder-provided pitch to write into the SDL texture.
-            let row_bytes = picture
-                .frame
-                .framePitch
-                .checked_mul(self.bytes_per_pixel)
-                .ok_or_else(|| {
-                    anyhow::anyhow!("video frame pitch overflow: {}", picture.frame.framePitch)
-                })?;
-            let output_len = row_bytes.checked_mul(self.height).ok_or_else(|| {
-                anyhow::anyhow!("video output size overflow: {row_bytes} * {}", self.height)
+        // `framePitch` is in pixels. Validate the complete byte size before trusting the
+        // decoder-provided pitch to write into the SDL texture.
+        let row_bytes = picture
+            .frame
+            .framePitch
+            .checked_mul(self.bytes_per_pixel)
+            .ok_or_else(|| {
+                anyhow::anyhow!("video frame pitch overflow: {}", picture.frame.framePitch)
             })?;
-            if output_len > output_capacity {
-                bail!(
-                    "sceAvcdecDecode produced pitch requiring {output_len} bytes, but output buffer has {} bytes",
-                    output_capacity
-                );
-            }
-            Ok(true)
+        let output_len = row_bytes.checked_mul(self.height).ok_or_else(|| {
+            anyhow::anyhow!("video output size overflow: {row_bytes} * {}", self.height)
+        })?;
+        if output_len > output_capacity {
+            bail!(
+                "sceAvcdecDecode produced pitch requiring {output_len} bytes, but output buffer has {} bytes",
+                output_capacity
+            );
+        }
+        Ok(DecodeStatus::Picture)
+    }
+
+    /// 0.5.18: empties the decoder by deleting and recreating only its
+    /// handle on the same frame memory (the library and the CDRAM block stay;
+    /// the full rebuild took ~208 ms on device, sceAvcdecDecodeStop fails with
+    /// 0x80620002). The next AU fed must be an IDR. On error the handle is
+    /// gone and the caller must drop this decoder.
+    pub fn restart_in_place(&mut self) -> Result<()> {
+        self.decoder.delete();
+        let mut control = SceAvcdecCtrl {
+            handle: 0,
+            frameBuf: self.decoder.ctrl.frameBuf,
+        };
+        let ret = unsafe {
+            sceAvcdecCreateDecoder(SCE_VIDEODEC_TYPE_HW_AVCDEC, &mut control, &self.query)
+        };
+        if ret < 0 {
+            bail!("sceAvcdecCreateDecoder (restart) failed: {ret:#x}");
+        }
+        self.decoder.ctrl = control;
+        self.decoder.live = true;
+        Ok(())
+    }
+
+    fn picture_template(&self, output_ptr: *mut u8, output_pitch: u32) -> SceAvcdecPicture {
+        SceAvcdecPicture {
+            size: size_of::<SceAvcdecPicture>() as u32,
+            frame: SceAvcdecFrame {
+                pixelType: self.pixel_format,
+                framePitch: output_pitch,
+                frameWidth: self.width,
+                frameHeight: self.height,
+                horizontalSize: self.width,
+                verticalSize: self.height,
+                frameCropLeftOffset: 0,
+                frameCropRightOffset: 0,
+                frameCropTopOffset: 0,
+                frameCropBottomOffset: 0,
+                opt: SceAvcdecFrameOption {
+                    rgba: SceAvcdecFrameOptionRGBA {
+                        alpha: 0xff,
+                        cscCoefficient: 0,
+                        reserved: [0; 14],
+                    },
+                },
+                pPicture: [output_ptr.cast(), std::ptr::null_mut()],
+            },
+            // SAFETY: plain C struct; all-zero is a valid "no info" value.
+            info: unsafe { std::mem::zeroed() },
         }
     }
 }

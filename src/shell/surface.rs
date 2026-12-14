@@ -1,5 +1,4 @@
 use crate::app::StreamingSession;
-use crate::settings::ColorProfile;
 use crate::shell::egui_painter::SdlEguiPainter;
 use crate::streaming::video::{
     DirectVideoOutput, NUM_DISPLAY_TEXTURES, NUM_TEXTURES, VideoTextureTarget,
@@ -74,9 +73,19 @@ impl VitaSurface {
     /// arrives. If the panel latches at vblank this is a no-op; if it scans
     /// immediately it returns the pickup to ~1-2 ms.
     pub fn has_new_frame(&self, streaming: Option<&StreamingSession>) -> bool {
+        // B4: the decoder presents itself; a new frame needs no UI iteration.
+        if crate::shell::direct_present::DECODER_PRESENTS.load(Ordering::Relaxed) {
+            return false;
+        }
         streaming
             .and_then(|s| s.video_frame())
             .is_some_and(|(frame_id, _)| frame_id != self.last_frame_id)
+    }
+
+    /// B4: true when the decode targets are our own CDRAM framebuffers, i.e.
+    /// the decoder may hand them to `sceDisplaySetFrameBuf` itself.
+    pub fn direct_framebuffers_active(&self) -> bool {
+        self.direct_video_output.is_some() && !self.cdram.is_empty() && self.video_textures.is_none()
     }
 
     /// Where the video quad lands on screen - accounts for letterboxing, see `fit_rect`.
@@ -95,6 +104,13 @@ impl VitaSurface {
             return Ok(());
         };
         if frame_id == self.last_frame_id {
+            return Ok(());
+        }
+        // B4: the decoder already put this frame on screen and did the ring
+        // bookkeeping and the `presented` count; the UI only tracks the id.
+        if crate::shell::direct_present::DECODER_PRESENTS.load(Ordering::Relaxed) {
+            self.last_frame_id = frame_id;
+            self.displayed_video_texture = None;
             return Ok(());
         }
         let index = frame.texture_index;
@@ -142,24 +158,24 @@ impl VitaSurface {
         self.detach_direct_video_output();
         let (width, height) = (output.width, output.height);
         // 2b: direct mode -- our own CDRAM buffers as the decode targets
-        // (2 display + 1 scratch). RGBA8888 only: the display's second
-        // accepted format (0x50000000) is NOT B5G6R5 on this firmware --
-        // RGB565 direct produced a black screen with a healthy 60/60 pipeline
-        // (decoded=60, presented=60), so RGB565 falls back to the SDL path.
-        if crate::shell::direct_present::DIRECT_MODE.load(Ordering::Relaxed)
-            && output.color_profile == ColorProfile::Rgba8888
-        {
+        // (display buffers + 1 scratch), RGBA8888 (the display's other
+        // accepted format, 0x50000000, is NOT B5G6R5 on this firmware).
+        if crate::shell::direct_present::DIRECT_MODE.load(Ordering::Relaxed) {
             let (bpp, fmt) = (4u32, 0u32);
             let cap = width.saturating_mul(bpp).saturating_mul(height);
             let pitch = width * bpp;
-            let b0 = CdramBlock::allocate("xcloud_fb0", cap)?;
-            let b1 = CdramBlock::allocate("xcloud_fb1", cap)?;
-            let bs = CdramBlock::allocate("xcloud_fb_scratch", cap)?;
-            let t0 = VideoTextureTarget { ptr: b0.ptr as usize, pitch, capacity: cap };
-            let t1 = VideoTextureTarget { ptr: b1.ptr as usize, pitch, capacity: cap };
-            let ts = VideoTextureTarget { ptr: bs.ptr as usize, pitch, capacity: cap };
-            output.set_targets([t0, t1, ts]);
-            self.cdram = vec![b0, b1, bs];
+            // B4: 4 display buffers + scratch (last), ~2 MB each.
+            const NAMES: [&str; NUM_TEXTURES] =
+                ["xcloud_fb0", "xcloud_fb1", "xcloud_fb2", "xcloud_fb3", "xcloud_fb_scratch"];
+            let mut blocks = Vec::with_capacity(NUM_TEXTURES);
+            let mut targets = [VideoTextureTarget { ptr: 0, pitch: 0, capacity: 0 }; NUM_TEXTURES];
+            for (i, name) in NAMES.iter().enumerate() {
+                let block = CdramBlock::allocate(name, cap)?;
+                targets[i] = VideoTextureTarget { ptr: block.ptr as usize, pitch, capacity: cap };
+                blocks.push(block);
+            }
+            output.set_targets(targets);
+            self.cdram = blocks;
             self.direct_bpp = bpp;
             self.direct_fmt = fmt;
             self.video_textures = None;
@@ -170,45 +186,24 @@ impl VitaSurface {
             self.last_frame_id = 0;
             return Ok(());
         }
-        // Match the hardware decoder's output format (ColorProfile). SCE pixel-format
-        // naming puts the red channel in the lowest byte/bits (the working RGB565 path
-        // is the same convention: SCE "RGBA565" pairs with SDL BGR565), so SCE
-        // RGBA8888 = u32 0xAABBGGRR = memory bytes R,G,B,A = SDL ABGR8888. If colors
-        // come out swapped on device, flip this to PixelFormatEnum::RGBA8888.
-        let format = match output.color_profile {
-            ColorProfile::Rgb565 => PixelFormatEnum::BGR565,
-            ColorProfile::Rgba8888 => PixelFormatEnum::ABGR8888,
-        };
+        // Match the hardware decoder's output format. SCE pixel-format naming
+        // puts the red channel in the lowest byte, so SCE RGBA8888 = u32
+        // 0xAABBGGRR = memory bytes R,G,B,A = SDL ABGR8888.
+        let format = PixelFormatEnum::ABGR8888;
         let create_texture = || {
             self.canvas
                 .create_texture_streaming(format, width, height)
                 .map_err(anyhow::Error::msg)
                 .context("failed to create direct SDL video texture")
         };
-        let mut textures: [_; NUM_TEXTURES] = [
-            create_texture()?,
-            create_texture()?,
-            // Decoder-private scratch (stage 3c): retired AUs decode here and
-            // are never displayed.
-            create_texture()?,
-        ];
-        let mut targets: [_; NUM_TEXTURES] = [
-            VideoTextureTarget {
-                ptr: 0,
-                pitch: 0,
-                capacity: 0,
-            },
-            VideoTextureTarget {
-                ptr: 0,
-                pitch: 0,
-                capacity: 0,
-            },
-            VideoTextureTarget {
-                ptr: 0,
-                pitch: 0,
-                capacity: 0,
-            },
-        ];
+        // Display ring + decoder-private scratch (last; stage 3c: retired
+        // AUs decode there and are never displayed). The SDL path only uses
+        // the first LEGACY_DISPLAY_TEXTURES display slots.
+        let mut textures = Vec::with_capacity(NUM_TEXTURES);
+        for _ in 0..NUM_TEXTURES {
+            textures.push(create_texture()?);
+        }
+        let mut targets = [VideoTextureTarget { ptr: 0, pitch: 0, capacity: 0 }; NUM_TEXTURES];
         for (index, texture) in textures.iter_mut().enumerate() {
             texture
                 .with_lock(None, |pixels, pitch| {
@@ -222,6 +217,9 @@ impl VitaSurface {
                 .context("failed to lock direct SDL video texture")?;
         }
         output.set_targets(targets);
+        let textures: [Texture; NUM_TEXTURES] = textures
+            .try_into()
+            .map_err(|_| anyhow::anyhow!("direct SDL video texture count mismatch"))?;
         self.video_textures = Some(textures);
         self.displayed_video_texture = None;
         self.direct_video_output = Some(output);

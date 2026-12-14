@@ -1,5 +1,5 @@
 use crate::api::streaming::rtc::rtp;
-use crate::streaming::video::{self, DecodedFrame, DecoderConfig, DirectVideoOutput, VideoDecodeWorker, STREAM_HEIGHT, STREAM_WIDTH};
+use crate::streaming::video::{DecodedFrame, DecoderConfig, DirectVideoOutput, VideoDecodeWorker, STREAM_HEIGHT, STREAM_WIDTH};
 use anyhow::Result;
 use bytes::Bytes;
 use rtc::media_stream::MediaStreamTrackId;
@@ -8,75 +8,16 @@ use rtc::rtp::Packet;
 use rtc::rtp_transceiver::RTCRtpReceiverId;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, RwLock};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use crate::streaming::video::metrics::{drain_metrics, METRICS};
-use crate::api_xbox::streaming::control::input::{SEND_RENDER_TIMING_METADATA, queue_video_metadata};
 
 const STREAM_STATS_INTERVAL: Duration = Duration::from_secs(1);
-const REMB_INTERVAL: Duration = Duration::from_millis(500);
 const TWCC_INTERVAL: Duration = Duration::from_millis(60);
 /// RR-first probe (31/10): Chrome sends RR ~1.2/s (pcap 20261030: median
 /// 0.83 s inter-arrival) — match that family.
 const RR_INTERVAL: Duration = Duration::from_millis(800);
-/// One-variable gate (A2 method): RTCP Receiver Reports on/off. The passive
-/// SR sensor inside send_rr is NOT gated — it observes, never transmits.
-const SEND_RR: bool = true;
-/// S5b master switch (A2 method): hand-rolled NACK send on/off.
-const SEND_NACK: bool = true;
 
-/// REMB feedback master switch — **FALSE (reverted 2026-11-01).** The A/B
-/// arm (`2275aa8`, 288 s, cap 5M) answered: descent-only REMB is HARMFUL
-/// on this link. Ladder fired on ordinary radio bursts (NACK ≈0.9/s) and
-/// ratcheted the announced ceiling down with no re-growth → console
-/// obeyed, bw fell thirds 2.45→2.13→2.0 Mbps (baseline 4.21→4.96→4.91)
-/// while its pacer QUEUED the surplus: stream_lag thirds 11→131→90 ms
-/// (max 1.0 s), queue_full 3.15 vs 0.42, presented 47 vs 52.5 — the
-/// accumulating-latency class, from the LOW direction this time (15M-const
-/// was the HIGH direction). User observation matches: pause/menu drains
-/// latency to floor (console queue empties), freezes release in bursts
-/// that catch up only to the accumulated point. LESSONS for any revival:
-/// thresholds ≥1 NACK/s ratchet down on a link whose healthy baseline is
-/// 0.5–1.5/s; passive/no-re-growth turns bursts into permanent collapse;
-/// remb_effective_bps must be a CSV column BEFORE the next attempt.
-/// Chrome-parity (TWCC-60 + RR + static b=AS cap) remains the best config.
-const SEND_REMB: bool = false;
-/// Safe-Ceiling REMB (2026-11-01, user+eng plan): the ceiling = the user's
-/// bitrate-cap setting (the SAME field that drives the SDP b=AS line, read
-/// fresh at session start); 0 (= "no cap" in the UI) falls back to this
-/// default. Replaces the constant 15 Mbps announcement that advertised
-/// headroom the 2.4 GHz hop does not have — the documented-intent fix that
-/// never landed. Descent-only: the ladder below steps down from LIVE
-/// pre-repair damage (our own NACK egress) and never grows back (passive).
-const REMB_DEFAULT_CAP_BPS: f32 = 15_000_000.0;
-/// Ladder floor — never descend below this, so the signal stays sane.
-const REMB_FLOOR_BPS: f32 = 1_000_000.0;
-/// NACK-egress/s ladder thresholds, calibrated from 2026-11-01 archives
-/// (clean ≈0.18/s, congested 2–5.6/s): ≥GENTLE −10 %/tick, ≥DEEP −25 %/tick,
-/// below GENTLE = hold at current value.
-const REMB_NACK_GENTLE: f32 = 1.0;
-const REMB_NACK_DEEP: f32 = 4.0;
-const REMB_STEP_GENTLE: f32 = 0.90;
-const REMB_STEP_DEEP: f32 = 0.75;
-/// Egress-NACK feeder for the ladder. transport.rs increments per NACK
-/// packet leaving the socket; the 1 Hz stats tick swaps it out — deliberately
-/// separate from METRICS.rtcp_nack_sent so the controller and the CSV drain
-/// never steal each other's counts.
-pub(crate) static REMB_NACK_EGRESS: AtomicU64 = AtomicU64::new(0);
-
-/// Pure Safe-Ceiling descent (unit-tested): passive — never rises, floored
-/// at REMB_FLOOR_BPS. Evaluated on the 1 Hz stats tick; send_remb (500 ms
-/// cadence) only reads the current effective value.
-fn remb_descent(effective_bps: f32, nack_rate_per_s: f32) -> f32 {
-    let stepped = if nack_rate_per_s >= REMB_NACK_DEEP {
-        effective_bps * REMB_STEP_DEEP
-    } else if nack_rate_per_s >= REMB_NACK_GENTLE {
-        effective_bps * REMB_STEP_GENTLE
-    } else {
-        effective_bps
-    };
-    stepped.clamp(REMB_FLOOR_BPS, effective_bps.max(REMB_FLOOR_BPS))
-}
 /// Arbitrary stable local RTCP sender SSRC (we transmit no RTP of our own).
 /// 2c: also the sender_ssrc of the vendored TWCC feedback Recorder.
 pub(crate) const LOCAL_RTCP_SENDER_SSRC: u32 = 1;
@@ -91,6 +32,10 @@ static NEGOTIATED_RTX_MAP: LazyLock<RwLock<HashMap<u8, u8>>> =
 /// and capture-to-arrival latency. Initialized once at first use.
 pub(crate) static PROCESS_START: LazyLock<Instant> = LazyLock::new(Instant::now);
 
+/// B3: set once the negotiated SRTP cipher has been recorded (srtp.txt).
+static SRTP_CIPHER_RECORDED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 /// S5b-3 (fork-trace fix): RTX SSRC -> primary SSRC from the answer's
 /// `a=ssrc-group:FID` lines. The fork's bind-time learning is dead for us
 /// (deferred track codec => fuzzy-search None => bind skipped; the
@@ -101,27 +46,27 @@ static NEGOTIATED_RTX_SSRC_MAP: LazyLock<RwLock<HashMap<u32, u32>>> =
 
 /// Sets the negotiated RTX mapping (called once per answer in worker.rs).
 pub(crate) fn set_negotiated_rtx_map(map: HashMap<u8, u8>) {
-    *NEGOTIATED_RTX_MAP.write().unwrap() = map;
+    *NEGOTIATED_RTX_MAP.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = map;
 }
 
 /// Sets the FID-derived RTX SSRC map from the answer.
 pub(crate) fn set_negotiated_rtx_ssrc_map(map: HashMap<u32, u32>) {
-    *NEGOTIATED_RTX_SSRC_MAP.write().unwrap() = map;
+    *NEGOTIATED_RTX_SSRC_MAP.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = map;
 }
 
 /// Primary SSRC for a given RTX SSRC (answer FID group), if negotiated.
 pub(crate) fn rtx_primary_for(ssrc: u32) -> Option<u32> {
-    NEGOTIATED_RTX_SSRC_MAP.read().unwrap().get(&ssrc).copied()
+    NEGOTIATED_RTX_SSRC_MAP.read().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&ssrc).copied()
 }
 
 /// Checks if a payload type is a negotiated RTX type (hot path — direct read).
 pub(crate) fn is_negotiated_rtx_pt(payload_type: u8) -> bool {
-    NEGOTIATED_RTX_MAP.read().unwrap().contains_key(&payload_type)
+    NEGOTIATED_RTX_MAP.read().unwrap_or_else(|poisoned| poisoned.into_inner()).contains_key(&payload_type)
 }
 
 /// Primary PT for a negotiated RTX PT (`a=fmtp apt=`).
 pub(crate) fn rtx_apt_for(payload_type: u8) -> Option<u8> {
-    NEGOTIATED_RTX_MAP.read().unwrap().get(&payload_type).copied()
+    NEGOTIATED_RTX_MAP.read().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&payload_type).copied()
 }
 
 /// S5b: flatten hole ranges (wrapping-safe, capped) and group into
@@ -249,51 +194,15 @@ pub(crate) struct VideoReceiver {
     pub(crate) packets: Vec<Bytes>,
     last_stats_report: Instant,
     last_bw_bytes: u64,
-    last_remb_at: Option<Instant>,
     last_twcc_at: Option<Instant>,
     last_rr_at: Option<Instant>,
-    /// Safe-Ceiling REMB controller state (inert while SEND_REMB is false).
-    remb_cap_bps: f32,
-    remb_effective_bps: f32,
-    remb_nack_window: [u32; 5],
-    remb_window_idx: usize,
     stats: VideoStats,
-    direct_output: Arc<DirectVideoOutput>,
 }
 
 impl VideoReceiver {
-    pub(crate) fn new(
-        config: DecoderConfig,
-        direct_output: Arc<DirectVideoOutput>,
-        video_fps: u32,
-        video_bitrate_kbps: u32,
-    ) -> Result<Self> {
-        let decoder = VideoDecodeWorker::spawn(config, Arc::clone(&direct_output))?;
-        Ok(Self::init(
-            decoder,
-            config,
-            direct_output,
-            video_fps,
-            video_bitrate_kbps,
-        ))
-    }
-
-    fn init(
-        decoder: VideoDecodeWorker,
-        _config: DecoderConfig,
-        direct_output: Arc<DirectVideoOutput>,
-        _video_fps: u32,
-        video_bitrate_kbps: u32,
-    ) -> Self {
-        // Safe-Ceiling REMB: ceiling = the user's bitrate cap (0 = no cap →
-        // default). Effective starts AT the cap; only the descent ladder
-        // moves it, and only down.
-        let remb_cap_bps = if video_bitrate_kbps == 0 {
-            REMB_DEFAULT_CAP_BPS
-        } else {
-            video_bitrate_kbps as f32 * 1000.0
-        };
-        Self {
+    pub(crate) fn new(config: DecoderConfig, direct_output: Arc<DirectVideoOutput>) -> Result<Self> {
+        let decoder = VideoDecodeWorker::spawn(config, direct_output)?;
+        Ok(Self {
             track_id: None,
             receiver_id: None,
             ssrc: None,
@@ -305,16 +214,10 @@ impl VideoReceiver {
             packets: Vec::new(),
             last_stats_report: Instant::now(),
             last_bw_bytes: 0,
-            last_remb_at: None,
             last_twcc_at: None,
             last_rr_at: None,
-            remb_cap_bps,
-            remb_effective_bps: remb_cap_bps,
-            remb_nack_window: [0; 5],
-            remb_window_idx: 0,
             stats: VideoStats::default(),
-            direct_output,
-        }
+        })
     }
 
     pub(crate) fn open(
@@ -421,40 +324,6 @@ impl VideoReceiver {
         }
     }
 
-    /// Sends Receiver Estimated Max Bitrate — Safe-Ceiling (2026-11-01): the
-    /// payload carries the ladder-fed effective value (starts at the user's
-    /// bitrate cap, descends on NACK egress, never rises — see remb_descent).
-    /// Still gated OFF (SEND_REMB) until the device A/B; historic note: the old
-    /// constant-15M announcement caused the accumulating-latency bug and Chrome
-    /// sends ZERO REMB (pcap-verified 2026-10-30). Called every pump (session.rs),
-    /// paced internally to REMB_INTERVAL.
-    pub(crate) fn send_remb(&mut self, peer: &mut RTCPeerConnection, now: Instant) {
-        if !SEND_REMB {
-            return;
-        }
-        let (Some(receiver_id), Some(ssrc)) = (self.receiver_id, self.ssrc) else {
-            return;
-        };
-        if self
-            .last_remb_at
-            .is_some_and(|sent_at| now.duration_since(sent_at) < REMB_INTERVAL)
-        {
-            return;
-        }
-        self.last_remb_at = Some(now);
-        if let Some(mut receiver) = peer.rtp_receiver(receiver_id) {
-            let remb =
-                rtcp::payload_feedbacks::receiver_estimated_maximum_bitrate::ReceiverEstimatedMaximumBitrate {
-                    sender_ssrc: LOCAL_RTCP_SENDER_SSRC,
-                    // Safe-Ceiling: the ladder-fed effective value (starts at
-                    // the user cap, descends on NACK egress, never rises).
-                    bitrate: self.remb_effective_bps,
-                    ssrcs: vec![ssrc],
-                };
-            let _ = receiver.write_rtcp(vec![Box::new(remb)]);
-        }
-    }
-
     /// 2c (2026-10-30): MANUAL transport-cc feedback — the vendored Recorder
     /// (twcc/, fed from VideoRtp::receive()) is drained here every
     /// TWCC_INTERVAL (60 ms since 2026-11-01; was 100 ms unchanged from the
@@ -504,9 +373,6 @@ impl VideoReceiver {
     /// path) and store the count to CSV column `rtcp_sr_count`. Answers the
     /// gating question: does the console SR us once we RR?
     pub(crate) fn send_rr(&mut self, peer: &mut RTCPeerConnection, now: Instant) {
-        if !SEND_RR {
-            return;
-        }
         let (Some(receiver_id), Some(_ssrc)) = (self.receiver_id, self.ssrc) else {
             return;
         };
@@ -548,6 +414,25 @@ impl VideoReceiver {
         }
         // Passive SR sensor (ungated): one get_stats probe per interval until
         // the first SR; after each window reset, one probe refreshes the count.
+        // B3 (2026-12-13): record the negotiated SRTP cipher once per process
+        // (ux0:data/xcloud-rust/srtp.txt), so the profile preference in
+        // peer.rs is verifiable by FTP pull.
+        if !SRTP_CIPHER_RECORDED.load(Ordering::Relaxed) {
+            let stats = peer.get_stats(now, rtc::statistics::StatsSelector::None);
+            if let Some(cipher) = stats
+                .transport()
+                .map(|t| t.srtp_cipher.clone())
+                .filter(|c| !c.is_empty())
+            {
+                SRTP_CIPHER_RECORDED.store(true, Ordering::Relaxed);
+                eprintln!("SRTP cipher: {cipher}");
+                #[cfg(target_os = "vita")]
+                {
+                    let _ = std::fs::create_dir_all("ux0:data/xcloud-rust");
+                    let _ = std::fs::write("ux0:data/xcloud-rust/srtp.txt", format!("{cipher}\n"));
+                }
+            }
+        }
         if METRICS.rtcp_sr_count.load(Ordering::Relaxed) == 0 {
             use rtc::rtp_transceiver::rtp_sender::RtpCodecKind;
             use rtc::statistics::report::RTCStatsReportEntry;
@@ -590,10 +475,6 @@ impl VideoReceiver {
     /// (media.rs:127 warning / A4 amendment). Socket truth for the CSV =
     /// transport.rs counts PT=205 FMT=1 on egress (rtcp_nack_sent).
     pub(crate) fn send_nack(&mut self, peer: &mut RTCPeerConnection, _now: Instant) {
-        if !SEND_NACK {
-            let _ = self.rtp.take_pending_nacks();
-            return;
-        }
         let (Some(receiver_id), Some(media_ssrc)) = (self.receiver_id, self.ssrc) else {
             return;
         };
@@ -634,10 +515,6 @@ impl VideoReceiver {
         }
     }
 
-    pub(crate) fn total_drops(&self) -> u64 {
-        self.stats.dropped
-    }
-
     pub(crate) fn status(&mut self, now: Instant) -> Option<String> {
         if now.duration_since(self.last_stats_report) < STREAM_STATS_INTERVAL {
             return None;
@@ -660,14 +537,6 @@ impl VideoReceiver {
         METRICS.q_us
             .store(self.rtp.q_estimator.q_us(), Ordering::Relaxed);
         let snapshot = drain_metrics();
-
-        // If render timing metadata is enabled, queue a metadata frame.
-        if SEND_RENDER_TIMING_METADATA {
-            queue_video_metadata(
-                0,
-                Instant::now(),
-            );
-        }
 
         // Compute source fps and negotiated resolution before building extras.
         let source_fps = self
@@ -708,11 +577,6 @@ impl VideoReceiver {
         let pending_bytes: usize = self.packets.iter().map(|p| p.len()).sum();
         let queue_ms = (pending_bytes.saturating_mul(1000) / 192000) as u64;
         METRICS.audio_queue_ms.store(queue_ms, Ordering::Relaxed);
-        // Publish TWCC stride forensics (median sequence gap between annotated
-        // packets) into the summary line rendered below.
-        crate::streaming::video::metrics::METRICS
-            .twcc_stride
-            .store(self.rtp.twcc_median_stride() as u64, Ordering::Relaxed);
 
         // Publish inbound video bandwidth (kbps over the elapsed window) for the
         // Vita-link-headroom investigation.
@@ -743,19 +607,6 @@ impl VideoReceiver {
         METRICS.twcc_delay_med_us.store(twcc_delay_med_us, Ordering::Relaxed);
         METRICS.twcc_delay_max_us.store(twcc_delay_max_us, Ordering::Relaxed);
 
-        // Safe-Ceiling REMB ladder tick (1 Hz): swap our own egress-NACK
-        // accumulator, slide the 5-tick window, descend. Runs even while
-        // SEND_REMB is false so flipping the gate measures the real policy
-        // (effective starts at cap; controller has no re-growth path).
-        {
-            let nacks = REMB_NACK_EGRESS.swap(0, Ordering::Relaxed) as u32;
-            self.remb_nack_window[self.remb_window_idx] = nacks;
-            self.remb_window_idx = (self.remb_window_idx + 1) % self.remb_nack_window.len();
-            let rate = self.remb_nack_window.iter().sum::<u32>() as f32
-                / self.remb_nack_window.len() as f32;
-            self.remb_effective_bps = remb_descent(self.remb_effective_bps, rate);
-        }
-
         // SR-anchored absolute latency is NOT measurable in this fork: the
         // console SRTCP-encrypts the sender-report body (see the census
         // comment in transport.rs), so the NTP / RTP-timestamp anchor inside
@@ -767,9 +618,6 @@ impl VideoReceiver {
         // the CSV. AU-level one-way delay (no clock sync needed) is computed
         // in rtp.rs and lands in capture_to_arrival_us.
         {
-            use crate::streaming::video::metrics::METRICS;
-            use std::sync::atomic::Ordering;
-
             // No SR anchor timestamps are available in this fork: SRTCP encrypts
             // the sender-report body, so NTP/RTP-timestamp anchors inside an SR
             // cannot be read without the crate-internal SRTCP key. Only local elapsed
@@ -822,42 +670,5 @@ impl AudioReceiver {
 
     pub(crate) fn receive(&mut self, packet: Packet) {
         self.rtp.receive(packet, &mut self.packets);
-    }
-}
-
-#[cfg(test)]
-mod remb_ladder_tests {
-    use super::{REMB_FLOOR_BPS, remb_descent};
-
-    #[test]
-    fn clean_link_holds_at_current_value() {
-        // Measured clean-link NACK egress ≈ 0.18/s — well under GENTLE.
-        assert_eq!(remb_descent(5_000_000.0, 0.18), 5_000_000.0);
-        assert_eq!(remb_descent(5_000_000.0, 0.0), 5_000_000.0);
-    }
-
-    #[test]
-    fn gentle_band_steps_down_ten_percent() {
-        let out = remb_descent(5_000_000.0, 1.5);
-        assert!((out - 4_500_000.0).abs() < 1.0);
-    }
-
-    #[test]
-    fn deep_band_steps_down_twenty_five_percent() {
-        // Measured congested runs: 2–5.6/s — 5.0/s is deep territory.
-        let out = remb_descent(5_000_000.0, 5.0);
-        assert!((out - 3_750_000.0).abs() < 1.0);
-    }
-
-    #[test]
-    fn descent_never_rises_and_never_passes_the_floor() {
-        // Already-floored value stays floored regardless of rate.
-        assert_eq!(remb_descent(REMB_FLOOR_BPS, 9.0), REMB_FLOOR_BPS);
-        // A deep rate from just above the floor clamps AT the floor.
-        assert_eq!(remb_descent(1_200_000.0, 9.0), REMB_FLOOR_BPS);
-        // Monotonic: output never exceeds the input at any rate.
-        for rate in [0.0, 0.5, 1.0, 2.0, 4.0, 8.0, 100.0] {
-            assert!(remb_descent(5_000_000.0, rate) <= 5_000_000.0);
-        }
     }
 }

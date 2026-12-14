@@ -2,7 +2,6 @@ use crate::api::streaming::rtc::session::RtcSessionBackend;
 use crate::api_xbox::streaming::control::channel::{self, HandshakeStage};
 use crate::api_xbox::streaming::control::input::{InputQueue, PointerFrame};
 use crate::streaming::input::{GamepadFrame, PointerEvent};
-use crate::streaming::video::{STREAM_HEIGHT, STREAM_WIDTH};
 use bytes::BytesMut;
 use std::time::{Duration, Instant};
 use crate::api::streaming::rtc::peer::FeedbackPeer as RTCPeerConnection;
@@ -47,7 +46,6 @@ pub(super) struct XboxRtcProtocol {
     server_video_size: Option<(u32, u32)>,
     channel_ids: ChannelIds,
     video_fps: u32,
-    flush_size_toggle: bool,
     last_input_sent_at: Option<Instant>,
     last_gamepad: Option<GamepadFrame>,
 }
@@ -62,7 +60,6 @@ impl XboxRtcProtocol {
             server_video_size: None,
             channel_ids,
             video_fps,
-            flush_size_toggle: false,
             last_input_sent_at: None,
             last_gamepad: None,
         }
@@ -82,7 +79,6 @@ impl XboxRtcProtocol {
         frame: GamepadFrame,
     ) -> bool {
         let now = Instant::now();
-        crate::api_xbox::streaming::control::input::note_gamepad_activity(&frame);
         if !self.input_channel_ready {
             if !self.warned_input_not_ready {
                 self.warned_input_not_ready = true;
@@ -180,30 +176,6 @@ impl XboxRtcProtocol {
         }
     }
 
-    fn notify_keyframe_requested_inner(&mut self, peer: &mut RTCPeerConnection) {
-        if let Some(mut control_channel) = peer.data_channel(self.channel_ids.control) {
-            let _ = control_channel.send_text(channel::video_keyframe_requested(true).to_string());
-        }
-    }
-
-    /// Ask the console to reconfigure its video pipeline by asserting a (slightly
-    /// alternating) target resolution. A real parameter change forces an encoder
-    /// rebuild, which drains its internal queue — the only known lever that resets
-    /// accumulated console-side backlog mid-session.
-    fn notify_stream_flush_inner(&mut self, peer: &mut RTCPeerConnection) {
-        let (width, height) = if self.flush_size_toggle {
-            (STREAM_WIDTH, STREAM_HEIGHT)
-        } else {
-            (STREAM_WIDTH - 16, STREAM_HEIGHT - 8)
-        };
-        self.flush_size_toggle = !self.flush_size_toggle;
-        if let Some(mut control_channel) = peer.data_channel(self.channel_ids.control) {
-            let _ =
-                control_channel.send_text(channel::dimensions_changed_message(width, height).to_string());
-        }
-        eprintln!("Requested stream flush via dimensionschanged {width}x{height}");
-    }
-
     fn send_input_bytes(&self, peer: &mut RTCPeerConnection, bytes: &[u8]) -> bool {
         if let Some(mut input_channel) = peer.data_channel(self.channel_ids.input) {
             input_channel.send(BytesMut::from(bytes)).is_ok()
@@ -233,14 +205,6 @@ impl RtcSessionBackend for XboxRtcProtocol {
 
     fn send_pointer_event(&mut self, peer: &mut RTCPeerConnection, event: PointerEvent) {
         self.send_pointer_event_inner(peer, event);
-    }
-
-    fn notify_keyframe_requested(&mut self, peer: &mut RTCPeerConnection) {
-        self.notify_keyframe_requested_inner(peer);
-    }
-
-    fn notify_stream_flush(&mut self, peer: &mut RTCPeerConnection) {
-        self.notify_stream_flush_inner(peer);
     }
 
     fn server_video_size(&self) -> Option<(u32, u32)> {

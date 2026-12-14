@@ -132,3 +132,38 @@ fn make_bundle(locale: Locale, source: &'static str) -> Bundle {
     }
     bundle
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fluent_bundle::FluentResource;
+
+    fn message_ids(locale: Locale) -> std::collections::BTreeSet<String> {
+        let source = ftl_source(locale);
+        if let Err((_, errors)) = FluentResource::try_new(source.to_owned()) {
+            panic!("{locale:?}: FTL parse errors {errors:?}");
+        }
+        source
+            .lines()
+            .filter_map(|line| line.split_once(" = ").map(|(id, _)| id))
+            .filter(|id| !id.is_empty() && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// Every language parses and has exactly the English keys, so nothing
+    /// falls back to English and no stale key lingers.
+    #[test]
+    fn every_locale_parses_and_matches_english_keys() {
+        let english = message_ids(Locale::EnUs);
+        for locale in Locale::ALL.iter().copied() {
+            let ids = message_ids(locale);
+            let missing: Vec<_> = english.difference(&ids).collect();
+            let extra: Vec<_> = ids.difference(&english).collect();
+            assert!(
+                missing.is_empty() && extra.is_empty(),
+                "{locale:?}: missing {missing:?}, extra {extra:?}"
+            );
+        }
+    }
+}

@@ -13,27 +13,22 @@ menu-settings = Impostazioni
 menu-logout = Esci da Microsoft
 
 settings-cloud = Cloud
-settings-home = Casa
-settings-locale = Lingua/regione
-settings-color-profile = Profilo colore: { $mode }
-settings-game = Impostazioni gioco
-settings-swap-shoulders-triggers = Scambia L1/L2 e R1/R2
-settings-front-touch-auxiliary-buttons = Usa il touch anteriore per L2/R2/L3/R3 invece del mouse
-settings-rear-touch-enabled = Attiva i controlli touch posteriori
+settings-home = La mia console
+settings-locale = Lingua
+settings-game = Questo gioco
+settings-swap-shoulders-triggers = Scambia dorsali e grilletti
+settings-front-touch-auxiliary-buttons = Touch anteriore per L2/R2/L3/R3
+settings-rear-touch-enabled = Touch posteriore per L2/R2/L3/R3
 settings-cloud-host = Host cloud: { $host }
 settings-home-host = Host locale: { $host }
-settings-stream-debug-info = Mostra informazioni di debug dello streaming
-settings-unlock-video-fps = Sblocca il video a 60 FPS
 action-back = Indietro
 
 mode-select-cloud-subtitle = Giochi tramite Xbox Cloud Gaming
-mode-select-home-subtitle = Non ancora implementato — usa xVita per ora
+mode-select-home-subtitle = Gioca dalla tua Xbox di casa
 
 paused-resume = Torna al gioco
-paused-xbox-button = Pulsante Xbox
-paused-exit-game = Esci dal gioco
 
-streaming-hold-back = Tieni premuto Back per aprire il menu rapido
+streaming-hold-back = Tieni premuto SELECT per aprire il menu rapido
 connecting-cancel = Premi Cerchio per annullare
 token-starting-sign-in = Avvio accesso Microsoft...
 token-at-uri = su { $uri }
@@ -94,4 +89,36 @@ error-class-dns = Impossibile risolvere l'indirizzo del server — controlla la 
 error-class-network = Connessione di rete non riuscita — controlla la connessione Wi-Fi
 
 paused-reconnect = Riconnetti lo stream
-stalled-banner = Stream interrotto per inattività — la console non invia più video. Riprendi può recuperarlo; altrimenti riconnettiti.
+stalled-banner = Stream interrotto per inattività — la console non invia più video. «Torna al gioco» può recuperarlo; altrimenti scegli «Riconnetti lo stream».
+paused-xbox-guide = Guida Xbox
+paused-latency-test = Test di latenza
+paused-exit-stream = Esci dallo stream
+paused-quit-app = Chiudi app (LiveArea)
+paused-hint-view = Tieni premuto SELECT = questo menu
+paused-hint-ps = PS breve = guida Xbox · PS tenuto = schermata Home Vita
+streaming-ps-hold-hint = Rilascia e premi di nuovo PS = schermata Home Vita · continua a tenere = menu rapido della Vita
+net-cap-advice = Test rete: { $mbps } Mbps, { $rtt } ms RTT — limite consigliato: { $kbps } kbps
+net-cap-apply = Applica limite
+net-cap-dismiss = Ignora
+settings-swap-shoulders-global = Scambia dorsali e grilletti (tutti i giochi)
+settings-swap-shoulders-sub = L/R funzionano come LT/RT e le zone touch di L2/R2 come LB/RB.
+settings-rear-touch-sub = Le zone del touchpad posteriore premono L2/R2/L3/R3. Disattivalo se impugni il retro.
+settings-front-touch-sub = Le zone dello schermo premono L2/R2/L3/R3 invece di fare da puntatore touch per il gioco.
+settings-ps-button-capture = Cattura tasto PS
+settings-ps-button-capture-sub = Tocco = guida Xbox. Tieni, rilascia e premi di nuovo = schermata Home della Vita; continua a tenere = menu rapido della Vita. Off = il tasto PS funziona normalmente.
+settings-section-controls = Comandi
+settings-section-video = Video
+settings-video-bitrate-cap = Limite bitrate: { $kbps } kbps
+settings-video-bitrate-nocap = Limite bitrate: nessuno
+settings-bitrate = Limite massimo dello stream video (Sinistra/Destra per cambiare). Abbassalo se l'immagine si rompe con un Wi-Fi debole; lo schermo è 960x544, oltre ~5000 kbps il guadagno è minimo. Vale dal prossimo stream.
+settings-repair-window-auto = Riparazione perdite: Auto
+settings-repair-window-off = Riparazione perdite: Off
+settings-repair-window = Auto trattiene brevemente un fotogramma danneggiato (fino a ~45 ms) mentre i pacchetti persi vengono reinviati, solo se arrivano in tempo sulla tua connessione. Off mostra subito il danno e attende il prossimo fotogramma chiave.
+settings-section-diagnostics = Diagnostica
+settings-debug-off = Overlay di debug: Off
+settings-debug-minimal = Overlay di debug: FPS + bitrate
+settings-debug-full = Overlay di debug: Completo
+settings-debug-modes = Statistiche in tempo reale sopra l'immagine. Con un overlay attivo lo stream usa la visualizzazione standard (circa un fotogramma, ~17 ms, di latenza in più); vale dal prossimo stream.
+settings-latency-test = Test di latenza
+settings-latency-test-sub = Mostra un quadrato lampeggiante e un cronometro per filmare la Vita accanto alla TV e misurare il ritardo.
+settings-section-about = Informazioni

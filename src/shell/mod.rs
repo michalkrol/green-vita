@@ -30,7 +30,11 @@ const UI_SCALE: f32 = 1.3;
 // D-Pad/left-stick auto-repeat: immediate on press, then repeating once held past the delay.
 const DIRECTION_REPEAT_INITIAL_DELAY: Duration = Duration::from_millis(350);
 const DIRECTION_REPEAT_INTERVAL: Duration = Duration::from_millis(90);
-const STREAM_INPUT_POLL_INTERVAL: Duration = Duration::from_millis(4);
+/// 2026-12-13: 4 -> 1 ms. Every tick of the vblank wait now samples the pad
+/// (avg sampling delay 2 ms -> 0.5 ms). With the decoder presenting by itself
+/// (B4) the UI loop has ~16 ms idle per vblank, so the extra polls are free;
+/// the RTC worker is woken by `GAMEPAD_READY` when the state changes.
+const STREAM_INPUT_POLL_INTERVAL: Duration = Duration::from_millis(1);
 /// How often the vblank counter is polled while the UI loop waits (perf plan stage 2a).
 #[cfg(target_os = "vita")]
 const VBLANK_POLL_INTERVAL: Duration = Duration::from_millis(1);
@@ -298,7 +302,7 @@ pub async fn run(mut app: App) -> Result<()> {
         let ui_needed = hold_progress.is_some()
             || ps_hold_hint
             || vita_ime_active
-            || app.settings.latency_test_mode
+            || app.settings.latency_test_active()
             || !matches!(&app.state, AppState::Streaming(s) if !s.paused)
             || app.settings.stream_debug_mode != crate::settings::StreamDebugMode::Off
             || !app
@@ -316,6 +320,18 @@ pub async fn run(mut app: App) -> Result<()> {
             .load(std::sync::atomic::Ordering::Relaxed)
             && hold_progress.is_some()
             && !matches!(&app.state, AppState::Streaming(s) if s.paused);
+
+        // B4 (2026-12-13): with no UI to draw, the decoder thread presents
+        // each frame itself (IMMEDIATE) and this loop only polls input. Set
+        // every iteration, so opening a menu/HUD hands the display back to the
+        // SDL path on the next vblank.
+        let decoder_presents = crate::shell::direct_present::DIRECT_MODE
+            .load(std::sync::atomic::Ordering::Relaxed)
+            && !(ui_needed && !suppress_ui)
+            && matches!(&app.state, AppState::Streaming(s) if !s.paused)
+            && surface.direct_framebuffers_active();
+        crate::shell::direct_present::DECODER_PRESENTS
+            .store(decoder_presents, std::sync::atomic::Ordering::Relaxed);
 
         if ui_needed && !suppress_ui {
             let raw_input = egui::RawInput {
@@ -360,9 +376,11 @@ pub async fn run(mut app: App) -> Result<()> {
             if egui_events.len() > 256 {
                 egui_events.drain(..egui_events.len() - 256);
             }
-            surface.draw_scene(true)?;
-            if !surface.present_direct()? {
-                surface.canvas.present();
+            if !decoder_presents {
+                surface.draw_scene(true)?;
+                if !surface.present_direct()? {
+                    surface.canvas.present();
+                }
             }
         }
         crate::streaming::video::metrics::METRICS

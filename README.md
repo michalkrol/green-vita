@@ -18,17 +18,19 @@
 
 > [!NOTE]
 > **About this fork:** this GreenVita fork focuses on **local console
-> streaming (xHome)** — streaming from your own Xbox over the local network.
-> The xHome path is hardware-validated end-to-end (sign-in, session
-> brokering, WebRTC, hardware H.264 decode, input and audio) and is under
-> active quality development: packet-loss recovery, Wi-Fi-burst absorption
-> and latency tooling. Xbox Cloud Gaming (xCloud) still builds and launches,
-> but it is not the focus of this fork and is not actively tested.
+> streaming (xHome)**: streaming from your own Xbox over the local network.
+> Both modes are tested on hardware: home streaming from an Xbox One and
+> Xbox Cloud Gaming. Lost video packets are re-requested from the sender
+> (NACK/RTX), and the stream adapts its repair wait to your connection.
 
 ## Install
 
-You need a homebrew-enabled PS Vita with VitaShell and an Xbox account that has
-access to Xbox Cloud Gaming.
+You need a homebrew-enabled PS Vita with VitaShell and a Microsoft account:
+- **Home streaming:** your own Xbox on the same network, signed in with the
+  same account, with Remote Play enabled (Settings → Devices & connections →
+  Remote features).
+- **Cloud:** a Game Pass subscription that includes Xbox Cloud Gaming, in a
+  country where it is available.
 
 1. Download `green-vita.vpk` from the
    [latest release](https://github.com/michalkrol/green-vita/releases/latest).
@@ -58,27 +60,53 @@ Configure your Access Point to least crowded channel (1, 6 or 11).
 It is an independent project (firmware 3.60–3.74) with its own installer — see its README. 
 Unrelated to GreenVita; install it separately.
 
-## Streaming settings
+## Settings
 
-- **Latency profile — Fast / Smooth** (switchable mid-stream). *Fast*
-  (default) keeps the minimal glass-to-glass floor; *Smooth* uses a deeper
-  frame bank that silently absorbs Wi-Fi bursts and damage-repair stalls,
-  at the cost of ~100–200 ms extra latency.
-- **Damage policy — Low latency / Balanced / Quality.** What to do when a
-  frame arrives damaged: decode through it (default), wait for a clean
-  keyframe only on severe damage, or always request a clean keyframe
-  (artifact-free picture with a brief freeze per event).
-- **Bitrate cap advice.** Before sign-in the app probes the network and may
-  suggest a bitrate cap via an advisory banner. Applying it is one tap and
-  never automatic.
-- **Debug overlay — Off / FPS+Bitrate / Full.** Small on-screen diagnostics.
+All settings are saved in `ux0:data/xcloud-rust/settings.json`.
+
+### Settings screen
+
+| Section | Setting | What it does |
+|---|---|---|
+| Language | Language | UI language. |
+| This game (cloud titles only) | Swap bumpers and triggers | LB/RB and LT/RT trade places for this game. |
+| | Rear touch for L2/R2/L3/R3 | The rear touchpad's zones press L2/R2/L3/R3. Turn off if you grip the back. |
+| | Front touch for L2/R2/L3/R3 | The front screen's zones press those buttons instead of acting as a touch pointer. |
+| Controls | Swap bumpers and triggers (all games) | The same swap for every stream, home included. |
+| | Capture PS button | Tap = Xbox guide. Hold, release and press again = Vita home screen; keep holding = the Vita's Quick Menu. Off = the PS button behaves as usual. The in-stream menu opens with SELECT held for 1.5 s (a short SELECT press goes to the game as View). |
+| Video | Bitrate cap | Upper limit for the video stream: none, or 500-8000 kbps (Left/Right to change). **Default 5000 kbps**: the Vita's 960x544 screen gains little above it, and lower limits help when the picture breaks up on weak Wi-Fi. "None" lets the console choose (it can send more, in bursts). Next stream. |
+| | Loss repair: Auto / Off | Auto briefly holds a damaged frame (up to ~45 ms) while lost packets are resent, only when resends arrive in time on your connection; Off shows the damage and waits for a keyframe. Live. |
+| Diagnostics | Debug overlay: Off / FPS + bitrate / Full | Live statistics over the picture. While on, the stream uses the standard display path (~1 frame more latency). Next stream. |
+
+### Advanced settings (settings.json only)
+
+GreenVita writes the file on every start with every key present (empty ones
+as `null`), so to use an advanced setting you only replace its value, e.g.
+`"region_bypass_ip": null` becomes `"region_bypass_ip": "203.0.113.7"` (keep
+the quotes). Edit it over FTP while GreenVita is closed. If the app cannot
+read the file, it keeps it as `settings.invalid.json` and starts with
+defaults. Keys left over from older versions are ignored, but a
+mistyped value (e.g. `"twcc_feedback": "Autto"`) also counts as unreadable:
+fix it in `settings.invalid.json` and copy it back.
+
+| Key | Default | What it does |
+|---|---|---|
+| `region_bypass_ip` | `null` | **xCloud region bypass.** A public IPv4/IPv6 address in a country where xCloud is available, e.g. `"203.0.113.7"`. The xCloud sign-in sends it as `X-Forwarded-For`, so xCloud serves you as if you were there. Home streaming never uses it. Applies at the next app start; `null` = off. **At your own risk**: the same risks as a VPN for xCloud, including breaking Microsoft's terms of use. If the cloud catalogue stays empty, the address was not accepted. |
+| `home_console_ip` | `null` | LAN IPv4 of your console, e.g. `"192.168.0.123"`. Home streams connect to it directly instead of through your router. |
+| `twcc_feedback` | `"Auto"` | Congestion feedback to the sender: `Auto` (on for cloud, off for home), `On`, `Off`. Next stream. |
+| `direct_present` | `true` | Low-latency display (decodes straight into the screen buffer). Turned off automatically while a debug overlay is on. |
+| `decoder_drain` | `1` | Restarts the hardware decoder before a keyframe when it holds extra pictures, so latency the decoder built up does not stay. `0` = off. |
+| `burst_queue` | `0` | `1` = absorb bursts with a deeper decode queue instead of skipping ahead. |
+| `dev_tools` | `false` | Shows the latency tools: the in-stream "Latency test" probe (result in `metrics.csv`) and the Settings latency-test square (for filming the Vita next to the TV). |
+| `latency_test_mode` | `false` | The latency-test square; needs `dev_tools`. |
+| `probe_button` | `0` | Button the latency probe presses: `0` = Xbox button, `1` = Menu. |
 
 ## Diagnostics
 
 During a stream a HUD line shows fps, decode/drop counters and handshake
 state (see [docs/HUD-REFERENCE.md](docs/HUD-REFERENCE.md)). Each session
 appends one row/second to `ux0:data/xcloud-rust/metrics.csv`
-(100 columns — [docs/METRICS-CSV-REFERENCE.md](docs/METRICS-CSV-REFERENCE.md)).
+(94 columns — [docs/METRICS-CSV-REFERENCE.md](docs/METRICS-CSV-REFERENCE.md)).
 Streaming design notes: [docs/DESIGN-NOTES.md](docs/DESIGN-NOTES.md).
 
 
@@ -207,6 +235,7 @@ The destination directory must already exist. Install the VPK before using
 `VITA_UPLOAD_DIR` exists on the Vita memory card.
 
 </details>
+
 ## Credits
 
 - [Day-OS/green-vita](https://github.com/day-os/green-vita), the founder of green-vita project this fork is based on.

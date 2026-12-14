@@ -13,27 +13,22 @@ menu-settings = Instellingen
 menu-logout = Afmelden bij Microsoft
 
 settings-cloud = Cloud
-settings-home = Thuis
-settings-locale = Taal/regio
-settings-color-profile = Kleurprofiel: { $mode }
-settings-game = Spelinstellingen
-settings-swap-shoulders-triggers = L1/L2 en R1/R2 wisselen
-settings-front-touch-auxiliary-buttons = Gebruik het voorste touchscreen voor L2/R2/L3/R3 in plaats van de muis
-settings-rear-touch-enabled = Bediening via achtertouchpad inschakelen
+settings-home = Eigen console
+settings-locale = Taal
+settings-game = Deze game
+settings-swap-shoulders-triggers = Bumpers en triggers wisselen
+settings-front-touch-auxiliary-buttons = Voorscherm voor L2/R2/L3/R3
+settings-rear-touch-enabled = Achterpaneel voor L2/R2/L3/R3
 settings-cloud-host = Cloudhost: { $host }
 settings-home-host = Thuishost: { $host }
-settings-stream-debug-info = Streaming-foutopsporingsinfo weergeven
-settings-unlock-video-fps = Video op 60 FPS ontgrendelen
 action-back = Terug
 
 mode-select-cloud-subtitle = Games via Xbox Cloud Gaming
-mode-select-home-subtitle = Nog niet geïmplementeerd — gebruik voorlopig xVita
+mode-select-home-subtitle = Stream vanaf je Xbox thuis
 
 paused-resume = Terug naar het spel
-paused-xbox-button = Xbox-knop
-paused-exit-game = Spel afsluiten
 
-streaming-hold-back = Houd Back ingedrukt om het snelmenu te openen
+streaming-hold-back = Houd SELECT ingedrukt om het snelmenu te openen
 connecting-cancel = Druk op Cirkel om te annuleren
 token-starting-sign-in = Microsoft-aanmelding starten...
 token-at-uri = op { $uri }
@@ -94,4 +89,36 @@ error-class-dns = Kon het serveradres niet oplossen — controleer de wifi-verbi
 error-class-network = Netwerkverbinding mislukt — controleer de wifi-verbinding
 
 paused-reconnect = Stream opnieuw verbinden
-stalled-banner = Stream vastgelopen door inactiviteit — de console stuurt geen video meer. Hervatten kan herstellen; anders opnieuw verbinden.
+stalled-banner = Stream vastgelopen door inactiviteit — de console stuurt geen video meer. ‘Terug naar het spel’ kan hem herstellen; kies anders ‘Stream opnieuw verbinden’.
+paused-xbox-guide = Xbox-gids
+paused-latency-test = Latentietest
+paused-exit-stream = Stream stoppen
+paused-quit-app = App afsluiten (LiveArea)
+paused-hint-view = SELECT ingedrukt houden = dit menu
+paused-hint-ps = PS tikken = Xbox-gids · PS vasthouden = Vita-startscherm
+streaming-ps-hold-hint = Loslaten en PS opnieuw drukken = Vita-startscherm · blijven vasthouden = Vita-snelmenu
+net-cap-advice = Verbindingstest: { $mbps } Mbps, { $rtt } ms RTT — aanbevolen limiet: { $kbps } kbps
+net-cap-apply = Limiet toepassen
+net-cap-dismiss = Sluiten
+settings-swap-shoulders-global = Bumpers en triggers wisselen (alle games)
+settings-swap-shoulders-sub = L/R werken als LT/RT, en de aanraakzones voor L2/R2 als LB/RB.
+settings-rear-touch-sub = De zones van het achterste touchpad drukken L2/R2/L3/R3 in. Zet uit als je de achterkant vasthoudt.
+settings-front-touch-sub = De zones van het scherm drukken L2/R2/L3/R3 in, in plaats van als aanraakaanwijzer voor de game te werken.
+settings-ps-button-capture = PS-knop onderscheppen
+settings-ps-button-capture-sub = Tik = Xbox-gids. Vasthouden, loslaten en opnieuw drukken = Vita-startscherm; blijven vasthouden = Vita-snelmenu. Uit = de PS-knop werkt zoals normaal.
+settings-section-controls = Bediening
+settings-section-video = Video
+settings-video-bitrate-cap = Bitratelimiet: { $kbps } kbps
+settings-video-bitrate-nocap = Bitratelimiet: geen
+settings-bitrate = Bovengrens voor de videostream (Links/Rechts om te wijzigen). Verlaag hem als het beeld hapert op zwakke wifi; het scherm is 960x544, boven ~5000 kbps levert weinig op. Geldt vanaf de volgende stream.
+settings-repair-window-auto = Verliesherstel: Auto
+settings-repair-window-off = Verliesherstel: Uit
+settings-repair-window = Auto houdt een beschadigd beeld kort vast (tot ~45 ms) terwijl verloren pakketten opnieuw worden verzonden, alleen als die op jouw verbinding op tijd aankomen. Uit toont schade meteen en wacht op het volgende keyframe.
+settings-section-diagnostics = Diagnose
+settings-debug-off = Debug-overlay: Uit
+settings-debug-minimal = Debug-overlay: FPS + bitrate
+settings-debug-full = Debug-overlay: Volledig
+settings-debug-modes = Live statistieken over het beeld. Zolang een overlay aan staat, gebruikt de stream de standaardweergave (ongeveer één beeld, ~17 ms, meer vertraging); geldt vanaf de volgende stream.
+settings-latency-test = Latentietest
+settings-latency-test-sub = Toont een knipperend vierkant en een stopwatch om de Vita naast de tv te filmen en de vertraging te meten.
+settings-section-about = Over

@@ -45,23 +45,18 @@ pub struct App {
     /// Set by a screen that wants the Vita on-screen keyboard; the shell opens it
     /// and routes the confirmed text back via [`App::submit_ime_text`].
     pub(crate) ime_request: Option<ImeTarget>,
-    /// The region bypass was changed since the last sign-in; credentials are
-    /// re-fetched when leaving Settings to a screen where that is safe.
-    pub(crate) region_bypass_changed: bool,
 }
 
 /// What text the Vita on-screen keyboard is collecting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ImeTarget {
     TitleSearch,
-    RegionBypassIp,
 }
 
 impl App {
     pub(crate) fn submit_ime_text(&mut self, target: ImeTarget, text: String) {
         match target {
             ImeTarget::TitleSearch => self.set_title_search_query(text),
-            ImeTarget::RegionBypassIp => self.set_region_bypass_ip_from_input(&text),
         }
     }
 
@@ -94,7 +89,6 @@ impl App {
             title_initial_overlay: None,
             title_search_query: String::new(),
             ime_request: None,
-            region_bypass_changed: false,
             cap_probe: std::sync::Arc::new(std::sync::Mutex::new(None)),
             cap_advice: None,
             cap_advice_dismissed: false,
@@ -170,10 +164,17 @@ impl App {
         let reason_key = error_classify::classify_error(&raw).unwrap_or(reason_key);
         let mut args = FluentArgs::new();
         args.set("error", arg_string(raw));
-        (
-            i18n.text(reason_key),
-            i18n.text_with("error-technical-details", args),
-        )
+        let technical = i18n.text_with("error-technical-details", args);
+        // Wi-Fi lost after start-up (radio off, out of range, sleep): any
+        // error then is most likely that, and "No Wi-Fi" says what to fix
+        // where a DNS/timeout/WebRTC message does not.
+        if crate::shell::netctl::wifi_state() == crate::shell::netctl::NetworkState::Offline {
+            return (
+                i18n.text("error-no-wifi"),
+                format!("{}\n{technical}", i18n.text("error-no-wifi-details")),
+            );
+        }
+        (i18n.text(reason_key), technical)
     }
 
     fn set_localized_error_screen(&mut self, reason_key: &'static str, error: impl Display) {

@@ -22,28 +22,35 @@ pub(super) fn extract_extmap_id(sdp: &str, uri: &str) -> Option<u8> {
     None
 }
 
-/// Removes advisory `a=framerate` attributes from the video section (browser
-/// parity: browsers never send this line). The console ignores fps declarations
-/// at the app layer yet emits ~58-62 AUs/s regardless; if it paces egress by the
-/// NEGOTIATED framerate instead, advertising 30 against 60 fps production grows
-/// its pre-stamp send queue linearly — the observed drift signature.
-pub(super) fn strip_video_fps(sdp: &str) -> String {
-    let newline = if sdp.contains("\r\n") { "\r\n" } else { "\n" };
-    let trailing_newline = sdp.ends_with('\n');
-    let lines = sdp
-        .lines()
-        .map(|line| line.trim_end_matches('\r'))
-        .collect::<Vec<_>>();
-    let output = lines
-        .into_iter()
-        .filter(|line| !line.starts_with("a=framerate:"))
-        .collect::<Vec<_>>();
-
-    let mut result = output.join(newline);
-    if trailing_newline {
-        result.push_str(newline);
+/// The H.264 `profile-level-id` of the answer's first video payload type
+/// (the one the sender will use), e.g. "4d002a" (Main) or "64002a" (High).
+pub fn negotiated_h264_profile_level_id(sdp: &str) -> Option<String> {
+    let mut first_pt: Option<String> = None;
+    let mut in_video = false;
+    for line in sdp.lines() {
+        let line = line.trim_end_matches('\r');
+        if let Some(rest) = line.strip_prefix("m=") {
+            in_video = rest.starts_with("video ");
+            if in_video {
+                first_pt = rest.split_whitespace().nth(3).map(str::to_owned);
+            }
+            continue;
+        }
+        if !in_video {
+            continue;
+        }
+        let Some(pt) = first_pt.as_deref() else { continue };
+        if let Some(rest) = line.strip_prefix("a=fmtp:")
+            && let Some((line_pt, params)) = rest.split_once(' ')
+            && line_pt == pt
+        {
+            return params
+                .split(';')
+                .find_map(|param| param.trim().strip_prefix("profile-level-id="))
+                .map(str::to_ascii_lowercase);
+        }
     }
-    result
+    None
 }
 
 /// S5b: parses the ANSWER SDP for negotiated RTX payload types and their
@@ -167,10 +174,6 @@ pub(super) fn request_video_fps(sdp: &str, video_fps: u32) -> String {
     }
     result
 }
-
-/// Bitrate cap injected into the offer's video section, in kbps.
-/// Overridden by settings-based cap. Kept as default for non-settings paths.
-pub(super) const VIDEO_BITRATE_CAP_KBPS: u32 = 15_000;
 
 /// Injects `b=AS`/`b=TIAS` bandwidth lines into the H.264 video media section.
 pub(super) fn cap_video_bitrate(sdp: &str, max_kbps: u32) -> String {
@@ -380,5 +383,22 @@ mod extmap_tests {
         );
         // Pre-2a shape: no extmap lines at all -> None (NOT id 0).
         assert_eq!(extract_extmap_id("m=video 9 UDP/TLS/RTP/SAVPF 102\r\n", "http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time"), None);
+    }
+
+    #[test]
+    fn reads_the_profile_of_the_first_video_payload_type() {
+        let answer = concat!(
+            "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n",
+            "a=fmtp:111 minptime=10\r\n",
+            "m=video 9 UDP/TLS/RTP/SAVPF 102 112\r\n",
+            "a=rtpmap:102 H264/90000\r\n",
+            "a=fmtp:112 apt=102\r\n",
+            "a=fmtp:102 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=4D002A\r\n",
+        );
+        assert_eq!(
+            super::negotiated_h264_profile_level_id(answer).as_deref(),
+            Some("4d002a")
+        );
+        assert_eq!(super::negotiated_h264_profile_level_id("m=audio 9 X 111\r\n"), None);
     }
 }

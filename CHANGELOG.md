@@ -1,0 +1,66 @@
+# Changelog
+
+## 0.5.40
+
+The biggest update since 0.4.0: a cleaner picture with less delay,
+a rebuilt settings page and complete translations. Your settings carry over.
+
+### Picture and latency
+
+- **Fewer artefacts.** When Wi-Fi drops video packets, GreenVita asks the
+  Xbox to send them again and briefly holds the damaged frame until they
+  arrive, instead of showing blocky smears until the next full frame.
+- **Loss repair: Auto** (new default) learns how quickly resent packets
+  arrive on your connection. At home it waits a few milliseconds; over the
+  internet it waits longer, or not at all when resends come too late to help.
+  It also asks for missing packets sooner on large frames.
+- **Less delay.** The Vita's hardware decoder used to keep extra frames
+  queued, adding latency that never went away. GreenVita now clears that
+  queue at the next full frame, and catches up after Wi-Fi bursts instead of
+  carrying the delay forward.
+- **Shorter freezes after damage.** Requests for a full frame are timed
+  around how the console answers them, so a damaged picture recovers faster.
+- **More responsive controls.** The gamepad is read every millisecond and
+  changes are sent straight away.
+- **Bitrate cap now defaults to 5000 kbps**, the best fit for the Vita's
+  screen and 2.4 GHz Wi-Fi. A cap you already chose is kept.
+- The bitrate suggestion after sign-in only appears when it would lower
+  your cap.
+
+### Xbox Cloud Gaming
+
+- Cloud streaming is tested again alongside home streaming.
+- Congestion feedback is turned on automatically for cloud streams and off
+  for home streams.
+
+### Settings
+
+- **Reorganised settings page**: Language, This game, Controls, Video and
+  Diagnostics, with a short explanation under every option.
+- **Removed options that made the picture worse** (damage policy, Smooth
+  latency profile, H.264 Baseline, 16-bit colour, long repair windows).
+- **Advanced options live in `settings.json`**
+  (`ux0:data/xcloud-rust/settings.json`). The file lists every option from
+  the first start, so you only fill in a value. If the file cannot be read,
+  GreenVita keeps it as `settings.invalid.json` and starts with defaults.
+  The README explains each option.
+- The xCloud **region bypass** moved to `settings.json`
+  (`region_bypass_ip`).
+- Latency test tools are hidden unless `dev_tools` is turned on in
+  `settings.json`.
+- **Debug overlay** with two levels: FPS + bitrate, or full statistics.
+
+### Languages
+
+- **All 19 languages are complete**: every menu, setting and message is
+  translated. Arabic, Korean and Turkish texts have not yet been reviewed by
+  a native speaker; corrections are welcome.
+- Long translations now fit their buttons and menus.
+- Hints name the Vita's real buttons: hold **SELECT** for the in-stream
+  menu; **PS** tap = Xbox guide, hold = Vita home screen.
+
+### Reliability
+
+- If Wi-Fi is off or lost, GreenVita says "No Wi-Fi connection detected"
+  before starting a stream and on any error, instead of a server error.
+- The error screen no longer shows empty server lines before sign-in.

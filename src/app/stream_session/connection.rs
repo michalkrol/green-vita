@@ -91,6 +91,17 @@ pub(in crate::app) async fn cleanup_active_sessions(api: &ApiClient, kind: Strea
 
 impl App {
     pub(in crate::app) fn start_stream_for_target(&mut self, target: StreamStartTarget) {
+        // Wi-Fi gone since sign-in: say so now instead of after a session
+        // request and WebRTC negotiation time out.
+        if crate::shell::netctl::wifi_state() == crate::shell::netctl::NetworkState::Offline {
+            let i18n = crate::i18n::I18n::new(self.settings.locale);
+            self.set_state(AppState::Error {
+                reason: i18n.text("error-no-wifi"),
+                details: i18n.text("error-no-wifi-details"),
+                retry_sign_in: false,
+            });
+            return;
+        }
         // Cap-advisor provenance for this session's CSV rows (constant per
         // session; 0 = no probe/none accepted). Overwritten every start.
         {
@@ -106,42 +117,46 @@ impl App {
                 METRICS.probe_suggest_kbps.store(advice.suggested_kbps as u64, Ordering::Relaxed);
             }
         }
-        // Damage policy (Step 6): settings → stream start → the RTP Damaged arm.
-        crate::api::streaming::rtc::rtp::DAMAGE_POLICY.store(
-            match self.settings.damage_policy {
-                crate::settings::DamagePolicy::LowLatency => 0,
-                crate::settings::DamagePolicy::Balanced => 1,
-                crate::settings::DamagePolicy::Quality => 2,
-            },
-            std::sync::atomic::Ordering::Relaxed,
-        );
         // Repair-window policy (perf plan stage 3b): settings → stream start → the assembler's
-        // repair window preset. 0=Off, 1=Short, 2=Balanced, 3=Patient.
+        // repair window preset.
         crate::pipeline::media::assembler::REPAIR_WINDOW_POLICY.store(
-            match self.settings.repair_window {
-                crate::settings::RepairWindow::Off => 0,
-                crate::settings::RepairWindow::Short => 1,
-                crate::settings::RepairWindow::Balanced => 2,
-                crate::settings::RepairWindow::Patient => 3,
-            },
+            self.settings.repair_window.preset(),
             std::sync::atomic::Ordering::Relaxed,
         );
-        // Manual TWCC (2c): settings → stream start → the per-packet gate in
-        // rtp::receive + media::send_twcc.
-        // Hidden config (no settings row): manual 60 ms TWCC, default off.
-        crate::api::streaming::rtc::rtp::set_manual_twcc(self.settings.manual_twcc_60ms);
-        // Latency profile (item 15): settings → stream start → the decode
-        // bank admission limit (Fast = shallow, Smooth = deep).
-        crate::streaming::video::worker::LATENCY_PROFILE.store(
-            match self.settings.latency_profile {
-                crate::settings::LatencyProfile::Fast => 0,
-                crate::settings::LatencyProfile::Smooth => 1,
-            },
+        // TWCC feedback (2c; hidden setting twcc_feedback): settings → stream
+        // start → the per-packet gate in rtp::receive + media::send_twcc.
+        // Auto = on for cloud, off for home (0.5.30).
+        let twcc = self
+            .settings
+            .twcc_feedback
+            .enabled(matches!(target.kind, StreamKind::Cloud));
+        crate::api::streaming::rtc::rtp::set_manual_twcc(twcc);
+        crate::streaming::video::drain::note_session_fact(format!("twcc feedback {twcc}"));
+        crate::api::streaming::rtc::probe::BUTTON
+            .store(self.settings.probe_button, std::sync::atomic::Ordering::Relaxed);
+        // 0.5.16 hidden decoder drain mode (see streaming::video::drain).
+        crate::streaming::video::drain::DECODER_DRAIN
+            .store(self.settings.decoder_drain, std::sync::atomic::Ordering::Relaxed);
+        eprintln!("decoder drain mode: {}", self.settings.decoder_drain);
+        crate::streaming::video::worker::BURST_QUEUE
+            .store(self.settings.burst_queue, std::sync::atomic::Ordering::Relaxed);
+        // 0.5.30: IDR holdoff (pipeline::keyframe) starts on for the home
+        // console (measured quirk), off for cloud (learned if it shows up).
+        crate::pipeline::keyframe::HOLDOFF_AT_START.store(
+            matches!(target.kind, StreamKind::Home),
             std::sync::atomic::Ordering::Relaxed,
         );
-        // 2b: direct present on/off (settings). Off = SDL path, HUD visible.
+        crate::streaming::video::drain::note_session_fact(format!(
+            "stream kind {:?}",
+            target.kind
+        ));
+        // 2b: direct present (hidden setting, default on). The debug overlay
+        // needs the SDL path, so choosing an overlay switches it off for the
+        // stream (+1 frame) -- one switch for the user instead of two.
+        let direct = self.settings.direct_present
+            && self.settings.stream_debug_mode == crate::settings::StreamDebugMode::Off;
         crate::shell::direct_present::DIRECT_MODE
-            .store(self.settings.direct_present, std::sync::atomic::Ordering::Relaxed);
+            .store(direct, std::sync::atomic::Ordering::Relaxed);
         let api = self.service.api.clone();
         let kind = target.kind;
         let target_id = target.target_id.clone();
@@ -286,8 +301,6 @@ impl App {
                     session.return_selected,
                     true, // always request 60: the console encodes ~60 regardless of a=framerate (54-session src_fps survey)
                     self.settings.video_bitrate_kbps,
-                    self.settings.video_h264_profile,
-                    self.settings.color_profile,
                 ) {
                     Ok(streaming) => Ok(AppState::Streaming(streaming)),
                     Err(error) => {

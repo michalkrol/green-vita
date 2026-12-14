@@ -77,7 +77,6 @@ fn legacy_records(events: &[LegacyEvent], packets: &[Packet]) -> Vec<ShadowRecor
                     last_seq,
                     packet_count: seqs.len() as u16,
                     bytes_hash: Some(hash_bytes(data)),
-                    digests: Box::new([]),
                     data: bytes::Bytes::copy_from_slice(data),
                 }
             }
@@ -91,7 +90,6 @@ fn legacy_records(events: &[LegacyEvent], packets: &[Packet]) -> Vec<ShadowRecor
                     last_seq,
                     packet_count: seqs.len() as u16,
                     bytes_hash: None,
-                    digests: Box::new([]),
                     data: bytes::Bytes::new(),
                 }
             }
@@ -105,7 +103,6 @@ fn legacy_records(events: &[LegacyEvent], packets: &[Packet]) -> Vec<ShadowRecor
                     last_seq,
                     packet_count: seqs.len() as u16,
                     bytes_hash: None,
-                    digests: Box::new([]),
                     data: bytes::Bytes::new(),
                 }
             }
@@ -125,25 +122,25 @@ fn new_records(dump: &[DumpPacket]) -> Vec<NewRec> {
     for p in dump {
         if let Some(outcome) = assembler.push(p.seq, p.ts, p.marker, &p.payload, p.t_us) {
             out.push(NewRec {
-                rec: ShadowRecord::from_new(outcome, Box::new([])),
+                rec: ShadowRecord::from_new(outcome),
                 via_hold: false,
             });
         }
         while let Some(outcome) = assembler.poll_outcome() {
             out.push(NewRec {
-                rec: ShadowRecord::from_new(outcome, Box::new([])),
+                rec: ShadowRecord::from_new(outcome),
                 via_hold: false,
             });
         }
         if let Some(outcome) = assembler.flush_due(p.t_us) {
             out.push(NewRec {
-                rec: ShadowRecord::from_new(outcome, Box::new([])),
+                rec: ShadowRecord::from_new(outcome),
                 via_hold: true,
             });
         }
         while let Some(outcome) = assembler.poll_outcome() {
             out.push(NewRec {
-                rec: ShadowRecord::from_new(outcome, Box::new([])),
+                rec: ShadowRecord::from_new(outcome),
                 via_hold: false,
             });
         }
@@ -408,16 +405,15 @@ fn dump_bucket1_clause_failures() {
         if examples < 12 {
             examples += 1;
             let lrec = legacy_complete[&desc.rtp_ts];
-            let lens: Vec<String> = lrec
-                .digests
-                .iter()
-                .map(|d| format!("{}:{}B", d.seq, d.len))
-                .collect();
             // Marker timing: delay from the frame's first packet to its
             // marker packet (per the dump), and the AU's age at resolve
             // (arrival of last stored packet's frame — proxy: first->marker).
             let frame_pkts: Vec<&DumpPacket> =
                 dump.iter().filter(|p| p.ts == desc.rtp_ts).collect();
+            let lens: Vec<String> = frame_pkts
+                .iter()
+                .map(|p| format!("{}:{}B", p.seq, p.payload.len()))
+                .collect();
             let first_t = frame_pkts.first().map(|p| p.t_us).unwrap_or(0);
             let marker_delay = frame_pkts
                 .iter()
@@ -450,7 +446,15 @@ fn dump_bucket1_clause_failures() {
     println!(
         "cases={cases} no_marker={no_marker} holes>0={has_holes} count==0={no_count} !had_first_slice={no_first}"
     );
-    // The diagnosis is data, not a verdict: assert we actually saw cases so
-    // the histogram cannot silently become vacuous.
-    assert!(cases > 0, "fixture shows zero bucket-1 cases — cannot diagnose");
+    // 2026-12-13 (0.5.7): the !had_first_slice cases were AU starts that
+    // arrived AFTER later packets of the same AU (reordering, not loss —
+    // legacy sorted by seq and rendered the full frame). The assembler now
+    // upgrades `had_first_slice` when the true first packet lands late; the
+    // fixture's bucket-1 count went 14 (318ac1c) -> 0. Guard it: any new
+    // first-slice bucket-1 case is a regression of that fix.
+    assert_eq!(
+        no_first, 0,
+        "reordered AU start resolved Damaged again (bucket-1 !had_first_slice)"
+    );
+    let _ = cases;
 }

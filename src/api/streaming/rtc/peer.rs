@@ -86,6 +86,22 @@ pub(crate) fn create(
         .build();
     let mut setting_engine = SettingEngine::default();
     setting_engine.set_ice_connection_attempts(Some(Duration::from_millis(200)), Some(75));
+    // B3 (2026-12-13, PIPELINE-REDESIGN-2026-12-13.md §4.1): offer only the
+    // AES-128-CM + HMAC-SHA1 SRTP profiles. The crate's default list starts with
+    // AEAD-AES-GCM, and the console picked AEAD_AES_256_GCM with Chrome. Here AES
+    // and GHASH run in software (RustCrypto, NEON off): the RTC read path costs
+    // ~208 ms of CPU per second (rtc_cpu_us), ~0.6 ms per packet, ~13 ms before a
+    // 22-packet IDR is complete. AES-128 (10 rounds vs 14) + HMAC-SHA1 instead of
+    // software GHASH should roughly halve that. SRTP_AES128_CM_HMAC_SHA1_80 is
+    // mandatory-to-implement in WebRTC, so the console must accept it; the
+    // negotiated cipher is written to ux0:data/xcloud-rust/srtp.txt.
+    {
+        use rtc::dtls::extension::extension_use_srtp::SrtpProtectionProfile;
+        setting_engine.set_srtp_protection_profiles(vec![
+            SrtpProtectionProfile::Srtp_Aes128_Cm_Hmac_Sha1_80,
+            SrtpProtectionProfile::Srtp_Aes128_Cm_Hmac_Sha1_32,
+        ]);
+    }
 
     let mut peer = RTCPeerConnectionBuilder::new()
         .with_configuration(configuration)

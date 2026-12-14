@@ -13,27 +13,22 @@ menu-settings = Ayarlar
 menu-logout = Microsoft oturumunu kapat
 
 settings-cloud = Bulut
-settings-home = Ev
-settings-locale = Dil/bölge
-settings-color-profile = Renk profili: { $mode }
-settings-game = Oyun ayarları
-settings-swap-shoulders-triggers = L1/L2 ve R1/R2 değiştir
-settings-front-touch-auxiliary-buttons = Ön dokunmatiği fare yerine L2/R2/L3/R3 için kullan
-settings-rear-touch-enabled = Arka dokunmatik kontrollerini etkinleştir
+settings-home = Kendi konsolum
+settings-locale = Dil
+settings-game = Bu oyun
+settings-swap-shoulders-triggers = Omuz tuşları ile tetikleri değiştir
+settings-front-touch-auxiliary-buttons = L2/R2/L3/R3 için ön dokunmatik
+settings-rear-touch-enabled = L2/R2/L3/R3 için arka dokunmatik
 settings-cloud-host = Bulut ana makinesi: { $host }
 settings-home-host = Ev ana makinesi: { $host }
-settings-stream-debug-info = Akış hata ayıklama bilgilerini göster
-settings-unlock-video-fps = Videoyu 60 FPS'ye çıkar
 action-back = Geri
 
 mode-select-cloud-subtitle = Xbox Cloud Gaming ile oyun oyna
-mode-select-home-subtitle = Henüz uygulanmadı — şimdilik xVita kullanın
+mode-select-home-subtitle = Evdeki Xbox'ınızdan oynayın
 
 paused-resume = Oyuna dön
-paused-xbox-button = Xbox düğmesi
-paused-exit-game = Oyundan çık
 
-streaming-hold-back = Hızlı menüyü açmak için Back tuşunu basılı tut
+streaming-hold-back = Hızlı menüyü açmak için SELECT tuşunu basılı tutun
 connecting-cancel = İptal etmek için Daire'ye bas
 token-starting-sign-in = Microsoft oturumu başlatılıyor...
 token-at-uri = { $uri } adresinde
@@ -94,4 +89,36 @@ error-class-dns = Sunucu adresi çözümlenemedi — Wi-Fi bağlantısını kont
 error-class-network = Ağ bağlantısı başarısız oldu — Wi-Fi bağlantısını kontrol edin
 
 paused-reconnect = Yayını yeniden bağla
-stalled-banner = Etkinlik yokluğunda yayın durdu — konsol video göndermeyi bıraktı. Devam etmek kurtarabilir; olmazsa yeniden bağlanın.
+stalled-banner = Hareketsizlik sırasında yayın durdu — konsol video göndermeyi bıraktı. "Oyuna dön" yayını kurtarabilir; olmazsa "Yayını yeniden bağla" seçeneğini seçin.
+paused-xbox-guide = Xbox rehberi
+paused-latency-test = Gecikme testi
+paused-exit-stream = Yayından çık
+paused-quit-app = Uygulamadan çık (LiveArea)
+paused-hint-view = SELECT basılı tut = bu menü
+paused-hint-ps = PS kısa bas = Xbox rehberi · PS basılı tut = Vita ana ekranı
+streaming-ps-hold-hint = Bırakıp PS tuşuna tekrar basın = Vita ana ekranı · basılı tutmaya devam = Vita hızlı menüsü
+net-cap-advice = Bağlantı testi: { $mbps } Mbps, { $rtt } ms RTT — önerilen sınır: { $kbps } kbps
+net-cap-apply = Sınırı uygula
+net-cap-dismiss = Kapat
+settings-swap-shoulders-global = Omuz tuşları ile tetikleri değiştir (tüm oyunlar)
+settings-swap-shoulders-sub = L/R, LT/RT gibi; L2/R2 dokunma alanları ise LB/RB gibi çalışır.
+settings-rear-touch-sub = Arka dokunmatik yüzeyin alanları L2/R2/L3/R3 tuşlarına basar. Konsolu arkasından tutuyorsanız kapatın.
+settings-front-touch-sub = Ekranın alanları, oyun için dokunmatik imleç olmak yerine L2/R2/L3/R3 tuşlarına basar.
+settings-ps-button-capture = PS tuşunu yakala
+settings-ps-button-capture-sub = Dokun = Xbox rehberi. Basılı tut, bırak ve tekrar bas = Vita ana ekranı; basılı tutmaya devam et = Vita hızlı menüsü. Kapalı = PS tuşu normal çalışır.
+settings-section-controls = Kontroller
+settings-section-video = Video
+settings-video-bitrate-cap = Bit hızı sınırı: { $kbps } kbps
+settings-video-bitrate-nocap = Bit hızı sınırı: yok
+settings-bitrate = Video akışı için üst sınır (değiştirmek için Sol/Sağ). Zayıf Wi-Fi'da görüntü bozuluyorsa düşürün; ekran 960x544, ~5000 kbps üstü az fark yaratır. Sonraki yayından itibaren geçerli.
+settings-repair-window-auto = Kayıp onarımı: Otomatik
+settings-repair-window-off = Kayıp onarımı: Kapalı
+settings-repair-window = Otomatik, kayıp paketler yeniden gönderilirken hasarlı bir kareyi kısa süre (en fazla ~45 ms) bekletir; yalnızca bağlantınızda zamanında gelirlerse. Kapalı, hasarı hemen gösterir ve sonraki ana kareyi bekler.
+settings-section-diagnostics = Tanılama
+settings-debug-off = Hata ayıklama katmanı: Kapalı
+settings-debug-minimal = Hata ayıklama katmanı: FPS + bit hızı
+settings-debug-full = Hata ayıklama katmanı: Tam
+settings-debug-modes = Görüntünün üzerinde canlı istatistikler. Katman açıkken yayın standart görüntüleme yolunu kullanır (yaklaşık bir kare, ~17 ms, daha fazla gecikme); sonraki yayından itibaren geçerli.
+settings-latency-test = Gecikme testi
+settings-latency-test-sub = Vita'yı TV'nin yanında çekip gecikmeyi ölçmek için yanıp sönen bir kare ve kronometre gösterir.
+settings-section-about = Hakkında

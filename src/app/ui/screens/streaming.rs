@@ -50,14 +50,14 @@ fn build_debug_rows(status: &str, settings: &crate::settings::Settings) -> Vec<S
         let lagmax = f("lagMax:");
         let cta = f("cta:");
         let cta_max = f("ctaMax:");
-        let twcd = f("twcd:");
-        let twcdmx = f("twcdMx:");
-        let srage = f("srAge:");
-        let srcoff = f("srCoff:");
-        let fl = f("fl:");
+        let q = f(" q:");
+        let aq = f(" aq:");
+        let age_max = f("ageMax:");
+        let pick_max = f("pickMax:");
+        let gaps = f("gaps:");
         let rs = f("rs:");
         let tw_s = f("tw:");
-        let st = f("stride:");
+        let dec_lag = f("dl:");
         let pick = f("pick:");
         let enc = f("enc:");
         let err = f("err:");
@@ -83,11 +83,11 @@ fn build_debug_rows(status: &str, settings: &crate::settings::Settings) -> Vec<S
             format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("HWbuf:{}", hwb), format!("Lag:{}ms", lag)),
             format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("BW:{}kbps", bw), format!("LagMx:{}ms", lagmax)),
             format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("CTA:{}ms", cta), format!("CTAMx:{}ms", cta_max)),
-            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("TcD:{}us", twcd), format!("TcDMx:{}us", twcdmx)),
-            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("SRage:{}ms", srage), format!("SRcoff:{}ms", srcoff)),
-            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("Resync:{}", rs), format!("Flush:{}", fl)),
-            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("TWCC:{}", tw_s), format!("Strd:{}", st)),
-            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("Pick:{}us", pick), format!("RxCPU:{}ms", rcpu)),
+            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("Q:{}us", q), format!("AQ:{}ms", aq)),
+            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("AgeMx:{}us", age_max), format!("DecLag:{}", dec_lag)),
+            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("Resync:{}", rs), format!("Gaps:{}", gaps)),
+            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("TWCC:{}", tw_s), format!("RxCPU:{}ms", rcpu)),
+            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("Pick:{}us", pick), format!("PickMx:{}us", pick_max)),
             format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", "Decoder:avcdec", format!("Res:{}", res)),
             format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("Color:{}", color_val), format!("Err:{}", err_val)),
             format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("UIloop:{}ms", ui), format!("UIwork:{}ms", uw)),
@@ -153,7 +153,7 @@ pub(crate) fn show(
         // Latency test mode: blinking square + stopwatch on button press.
         // The square flips colour on every button-press edge and the readout shows
         // ms from that edge to this frame (client-side input -> present delay).
-        if app.settings.latency_test_mode {
+        if app.settings.latency_test_active() {
             let blink = crate::latency_test::BLINK.load(std::sync::atomic::Ordering::Relaxed);
             let age_ms = crate::latency_test::last_press_age_ms();
 

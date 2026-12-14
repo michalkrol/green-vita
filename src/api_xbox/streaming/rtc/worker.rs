@@ -12,21 +12,18 @@ use anyhow::Result;
 use rtc::peer_connection::sdp::RTCSessionDescription;
 
 use crate::api::streaming::rtc::peer::FeedbackPeer as RTCPeerConnection;
-use crate::settings::{ColorProfile, H264Profile};
 
 struct XboxRtcWorkerProvider {
     stream: Stream,
     video_fps: u32,
     video_bitrate_kbps: u32,
-    video_h264_profile: H264Profile,
-    color_profile: ColorProfile,
 }
 
 impl RtcWorkerProvider for XboxRtcWorkerProvider {
     type Protocol = XboxRtcProtocol;
 
     fn create_peer(&self) -> Result<(RTCPeerConnection, Self::Protocol)> {
-        peer::create(self.video_fps, self.video_h264_profile)
+        peer::create(self.video_fps)
     }
 
     fn session_config(&self) -> RtcSessionConfig {
@@ -35,14 +32,11 @@ impl RtcWorkerProvider for XboxRtcWorkerProvider {
             route_probe: ROUTE_PROBE,
             audio_sample_rate: AUDIO_SAMPLE_RATE as u32,
             audio_payload_type: AUDIO_PAYLOAD_TYPE,
-            video_fps: self.video_fps,
-            video_bitrate_kbps: self.video_bitrate_kbps,
             decoder: DecoderConfig {
                 decode_width: STREAM_WIDTH,
                 decode_height: STREAM_HEIGHT,
                 output_width: HW_OUTPUT_WIDTH,
                 output_height: HW_OUTPUT_HEIGHT,
-                color_profile: self.color_profile,
             },
         }
     }
@@ -78,6 +72,19 @@ impl RtcWorkerProvider for XboxRtcWorkerProvider {
             eprintln!("negotiated RTX FID map: {fid_map:?}");
             crate::api::streaming::rtc::media::set_negotiated_rtx_ssrc_map(fid_map);
         }
+        // 2026-12-14: High is offered first; record what the sender chose.
+        let profile = sdp::negotiated_h264_profile_level_id(&answer);
+        let name = match profile.as_deref().map(|p| &p[..2.min(p.len())]) {
+            Some("64") => "High",
+            Some("4d") => "Main",
+            Some("42") => "Baseline",
+            _ => "?",
+        };
+        eprintln!("negotiated H.264 profile: {name} ({profile:?})");
+        crate::streaming::video::drain::note_session_fact(format!(
+            "h264 profile {name} {}",
+            profile.as_deref().unwrap_or("-")
+        ));
         Ok(answer)
     }
 }
@@ -86,8 +93,6 @@ pub(crate) fn spawn(
     stream: Stream,
     request_60fps: bool,
     video_bitrate_kbps: u32,
-    video_h264_profile: H264Profile,
-    color_profile: ColorProfile,
 ) -> Result<RtcWorker> {
     let video_fps = if request_60fps {
         UNLOCKED_VIDEO_FPS
@@ -98,7 +103,5 @@ pub(crate) fn spawn(
         stream,
         video_fps,
         video_bitrate_kbps,
-        video_h264_profile,
-        color_profile,
     })
 }

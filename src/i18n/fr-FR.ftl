@@ -13,27 +13,22 @@ menu-settings = Paramètres
 menu-logout = Se déconnecter de Microsoft
 
 settings-cloud = Cloud
-settings-home = Maison
-settings-locale = Langue/région
-settings-color-profile = Profil colorimétrique : { $mode }
-settings-game = Paramètres du jeu
-settings-swap-shoulders-triggers = Échanger L1/L2 et R1/R2
-settings-front-touch-auxiliary-buttons = Utiliser l'écran tactile avant pour L2/R2/L3/R3 au lieu de la souris
-settings-rear-touch-enabled = Activer les commandes tactiles arrière
+settings-home = Ma console
+settings-locale = Langue
+settings-game = Ce jeu
+settings-swap-shoulders-triggers = Inverser boutons latéraux et gâchettes
+settings-front-touch-auxiliary-buttons = Tactile avant pour L2/R2/L3/R3
+settings-rear-touch-enabled = Tactile arrière pour L2/R2/L3/R3
 settings-cloud-host = Hôte cloud : { $host }
 settings-home-host = Hôte local : { $host }
-settings-stream-debug-info = Afficher les infos de débogage du streaming
-settings-unlock-video-fps = Débloquer la vidéo à 60 FPS
 action-back = Retour
 
 mode-select-cloud-subtitle = Jeux via Xbox Cloud Gaming
-mode-select-home-subtitle = Pas encore implémenté — utilisez xVita pour le moment
+mode-select-home-subtitle = Jouez depuis votre Xbox à la maison
 
 paused-resume = Retour au jeu
-paused-xbox-button = Bouton Xbox
-paused-exit-game = Quitter le jeu
 
-streaming-hold-back = Maintenir Back pour ouvrir le menu rapide
+streaming-hold-back = Maintenez SELECT pour ouvrir le menu rapide
 connecting-cancel = Appuyer sur Cercle pour annuler
 token-starting-sign-in = Connexion Microsoft en cours...
 token-at-uri = sur { $uri }
@@ -56,7 +51,7 @@ title-none-returned = Aucun jeu reçu
 title-token-hint = Vérifiez l'authentification et le serveur xCloud
 console-requesting = Demande de la liste des consoles...
 console-none-returned = Aucune console reçue
-console-remote-play-hint = Vérifiez que la lecture à distance est activée sur Xbox
+console-remote-play-hint = Vérifiez que le jeu à distance est activé sur Xbox
 console-token-hint = Vérifiez l'authentification et le serveur Xbox Home
 console-account-hint = La console doit utiliser le même compte Microsoft
 connecting-target = Cible : { $value }
@@ -94,4 +89,36 @@ error-class-dns = Impossible de résoudre l'adresse du serveur — vérifiez la 
 error-class-network = Échec de la connexion réseau — vérifiez la connexion Wi-Fi
 
 paused-reconnect = Reconnecter le flux
-stalled-banner = Flux interrompu pendant l'inactivité — la console n'envoie plus de vidéo. « Reprendre » peut le rétablir ; sinon, reconnectez-vous.
+stalled-banner = Flux interrompu pendant l'inactivité — la console n'envoie plus de vidéo. « Retour au jeu » peut le rétablir ; sinon, choisissez « Reconnecter le flux ».
+paused-xbox-guide = Guide Xbox
+paused-latency-test = Test de latence
+paused-exit-stream = Quitter le stream
+paused-quit-app = Quitter l'appli (LiveArea)
+paused-hint-view = Maintenir SELECT = ce menu
+paused-hint-ps = PS bref = guide Xbox · PS maintenu = écran d'accueil Vita
+streaming-ps-hold-hint = Relâchez puis réappuyez sur PS = écran d'accueil Vita · maintenez = menu rapide de la Vita
+net-cap-advice = Test réseau : { $mbps } Mbit/s, { $rtt } ms RTT — limite conseillée : { $kbps } kbit/s
+net-cap-apply = Appliquer la limite
+net-cap-dismiss = Ignorer
+settings-swap-shoulders-global = Inverser boutons latéraux et gâchettes (tous les jeux)
+settings-swap-shoulders-sub = L/R deviennent LT/RT, et les zones tactiles de L2/R2 deviennent LB/RB.
+settings-rear-touch-sub = Les zones du pavé arrière appuient sur L2/R2/L3/R3. Désactivez-le si vous tenez la console par l'arrière.
+settings-front-touch-sub = Les zones de l'écran appuient sur L2/R2/L3/R3 au lieu de servir de pointeur tactile pour le jeu.
+settings-ps-button-capture = Capturer le bouton PS
+settings-ps-button-capture-sub = Appui bref = guide Xbox. Maintenir, relâcher puis appuyer à nouveau = écran d'accueil Vita ; maintenir plus longtemps = menu rapide de la Vita. Désactivé = le bouton PS fonctionne normalement.
+settings-section-controls = Commandes
+settings-section-video = Vidéo
+settings-video-bitrate-cap = Limite de débit : { $kbps } kbit/s
+settings-video-bitrate-nocap = Limite de débit : aucune
+settings-bitrate = Débit maximal du flux vidéo (Gauche/Droite pour changer). Baissez-le si l'image se dégrade sur un Wi-Fi faible ; l'écran fait 960x544, au-delà de ~5000 kbit/s le gain est faible. S'applique au prochain stream.
+settings-repair-window-auto = Réparation des pertes : Auto
+settings-repair-window-off = Réparation des pertes : Désactivée
+settings-repair-window = Auto retient brièvement une image endommagée (jusqu'à ~45 ms) pendant le renvoi des paquets perdus, seulement s'ils arrivent à temps sur votre connexion. Désactivée affiche les dégâts aussitôt et attend la prochaine image clé.
+settings-section-diagnostics = Diagnostic
+settings-debug-off = Overlay de débogage : Désactivé
+settings-debug-minimal = Overlay de débogage : FPS + débit
+settings-debug-full = Overlay de débogage : Complet
+settings-debug-modes = Statistiques en direct sur l'image. Tant qu'un overlay est actif, le flux utilise l'affichage standard (environ une image, ~17 ms, de latence en plus) ; s'applique au prochain stream.
+settings-latency-test = Test de latence
+settings-latency-test-sub = Affiche un carré clignotant et un chronomètre pour filmer la Vita à côté de la TV et mesurer le délai.
+settings-section-about = À propos

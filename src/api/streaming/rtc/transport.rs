@@ -189,17 +189,19 @@ impl RtcTransport {
         thread::Builder::new()
             .name("rtc-recv".into())
             .spawn(move || {
-                // Pin RX to its own core so render/GUI load on the main thread
-                // cannot delay datagram pickup; main thread pins itself to core 0.
-                unsafe {
-                    let result = vitasdk_sys::sceKernelChangeThreadCpuAffinityMask(
-                        vitasdk_sys::SCE_KERNEL_THREAD_ID_SELF as _,
-                        0b0010,
-                    );
-                    if result != 0 {
-                        eprintln!("rtc-recv affinity pin failed: {result}");
-                    }
-                }
+                // RX stays UNPINNED (floats over all user cores). History: the
+                // original `0b0010` pin was an invalid mask and never applied;
+                // 0.5.2 pinned RX to core 2 and device metrics got worse (rx gap
+                // median 2.4 -> 4.3 ms, max 5.9 -> 11.4 ms; 2026-12-13, 195 s):
+                // the high-priority decoder thread shares core 2. Core 1 holds
+                // the TIME_CRITICAL RTC worker. Unpinned is what every build
+                // before 0.5.2 actually ran.
+                crate::shell::power::note_thread_pin(
+                    "rtc-recv",
+                    vitasdk_sys::SCE_KERNEL_CPU_MASK_USER_ALL,
+                    0,
+                    false,
+                );
                 // Stage 4 (2026-11-25) also lowered this thread's priority to 64
                 // (Vita: 0 = highest, 0x7F = lowest, default 32). The 2026-11-26
                 // A/B could not separate the buffer from the priority, so this
@@ -317,14 +319,10 @@ impl RtcTransport {
                     .fetch_add(1, Ordering::Relaxed);
             }
             // S5b: NACK (RTPFB FMT=1) leaving the socket — socket-truth
-            // count (packets, not seqs) for CSV rtcp_nack_sent. Also feeds
-            // the Safe-Ceiling REMB ladder via its own accumulator (kept
-            // separate from the metrics drain so neither steals counts).
+            // count (packets, not seqs) for CSV rtcp_nack_sent.
             if bytes.len() >= 2 && bytes[1] == 205 && bytes[0] & 0x1F == 1 {
                 crate::streaming::video::metrics::METRICS
                     .rtcp_nack_sent
-                    .fetch_add(1, Ordering::Relaxed);
-                crate::api::streaming::rtc::media::REMB_NACK_EGRESS
                     .fetch_add(1, Ordering::Relaxed);
             }
             if let Err(error) = self
@@ -345,13 +343,12 @@ impl RtcTransport {
             match self.datagrams.try_recv() {
                 Ok(datagram) => {
                     // TWCC socket-arrival stapling: tag video-RTP datagrams
-                    // (our negotiated PTs 102/112 — deterministic offer,
-                    // echoed in every archived answer) with their capture
-                    // instant. Popped by rtp::take_twcc_arrival at the
+                    // (our offered video PTs: High 100/101, Main 102/112)
+                    // with their capture instant. Popped by rtp::take_twcc_arrival at the
                     // recorder site.
                     if datagram.data.len() >= 4
                         && datagram.data[0] >> 6 == 2
-                        && matches!(datagram.data[1] & 0x7F, 102 | 112)
+                        && matches!(datagram.data[1] & 0x7F, 100 | 101 | 102 | 112)
                     {
                         let seq = u16::from_be_bytes([datagram.data[2], datagram.data[3]]);
                         crate::api::streaming::rtc::rtp::offer_twcc_arrival(seq, datagram.at_us);

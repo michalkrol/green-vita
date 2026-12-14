@@ -1,9 +1,7 @@
 //! Wire format for xCloud's "input" data channel: gamepad + pointer report packets.
 
 use crate::streaming::input::{GamepadFrame, PointerEvent};
-use std::time::Duration;
-use std::collections::VecDeque;
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,62 +28,7 @@ pub struct MetadataFrame {
     pub frame_rendered_ms: u32,
 }
 
-struct QueuedVideoMetadata {
-    server_data_key: u32,
-    arrival: Instant,
-}
-
-/// Frames completed by the video path await their render-timing report. The
-/// input packetizer drains this queue and piggybacks reports onto regular input
-/// traffic exactly like the reference client's InputQueue.
-static METADATA_QUEUE: Mutex<VecDeque<QueuedVideoMetadata>> = Mutex::new(VecDeque::new());
-
-/// Timestamp of the most recent gamepad frame carrying real user input (any
-/// button, stick or trigger engaged). The auto-reconnect defers session recycles
-/// until controls have been quiet, so cuts land between actions.
-static LAST_ACTIVE_INPUT: Mutex<Option<Instant>> = Mutex::new(None);
-
-pub(crate) fn note_gamepad_activity(frame: &GamepadFrame) {
-    let active = frame.nexus > 0.0
-        || frame.menu > 0.0
-        || frame.view > 0.0
-        || frame.a > 0.0
-        || frame.b > 0.0
-        || frame.x > 0.0
-        || frame.y > 0.0
-        || frame.dpad_up > 0.0
-        || frame.dpad_down > 0.0
-        || frame.dpad_left > 0.0
-        || frame.dpad_right > 0.0
-        || frame.left_shoulder > 0.0
-        || frame.right_shoulder > 0.0
-        || frame.left_thumb > 0.0
-        || frame.right_thumb > 0.0
-        || frame.left_thumb_x_axis.abs() > f32::EPSILON
-        || frame.left_thumb_y_axis.abs() > f32::EPSILON
-        || frame.right_thumb_x_axis.abs() > f32::EPSILON
-        || frame.right_thumb_y_axis.abs() > f32::EPSILON
-        || frame.left_trigger > 0.0
-        || frame.right_trigger > 0.0;
-    if !active {
-        return;
-    }
-    if let Ok(mut slot) = LAST_ACTIVE_INPUT.lock() {
-        *slot = Some(Instant::now());
-    }
-}
-
-pub(crate) fn input_quiet_for(min_quiet: Duration) -> bool {
-    match LAST_ACTIVE_INPUT.lock() {
-        Ok(slot) => slot.is_none_or(|at| at.elapsed() >= min_quiet),
-        Err(_) => true,
-    }
-}
-
 static SESSION_START: OnceLock<Instant> = OnceLock::new();
-
-pub(crate) const SEND_METADATA: bool = true;
-pub(crate) const SEND_RENDER_TIMING_METADATA: bool = false; // Revert 55573ba4: metadata loop undone because "minimal values test best"; risk of re-introducing loss-recovery loops.
 
 /// Monotonic session-uptime milliseconds — the wire-format equivalent of the
 /// reference client's performance.now(). Our old header wrote per-packet elapsed
@@ -100,38 +43,6 @@ fn uptime_ms_u32_since(at: Instant) -> u32 {
     at.checked_duration_since(*start)
         .map(|duration| duration.as_millis() as u32)
         .unwrap_or(0)
-}
-
-/// Called by the video assembly path for every access unit accepted by the decoder.
-/// Gated by SEND_RENDER_TIMING_METADATA flag at the call site.
-pub(crate) fn queue_video_metadata(server_data_key: u32, arrival: Instant) {
-    let mut queue = METADATA_QUEUE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if queue.len() >= 240 {
-        queue.pop_front();
-    }
-    queue.push_back(QueuedVideoMetadata { server_data_key, arrival });
-    // Increment the metadata sent counter for HUD display.
-    crate::streaming::video::metrics::METRICS
-        .video_metadata_sent
-        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-}
-
-fn drain_video_metadata() -> Vec<MetadataFrame> {
-    let mut queue = METADATA_QUEUE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    queue
-        .drain(..)
-        .map(|queued| {
-            let arrival_ms = uptime_ms_u32_since(queued.arrival);
-            MetadataFrame {
-                server_data_key: queued.server_data_key,
-                first_frame_packet_arrival_ms: arrival_ms,
-                // Minimal values test best (verified experimentally).
-                frame_submitted_ms: arrival_ms,
-                frame_decoded_ms: uptime_ms_u32_since(Instant::now()),
-                frame_rendered_ms: uptime_ms_u32_since(Instant::now()),
-            }
-        })
-        .collect()
 }
 
 #[derive(Debug, Clone, Default)]
@@ -227,9 +138,6 @@ impl InputPacket {
         bytes.push(self.metadata_frames.len() as u8);
         let now_u32 = uptime_ms_u32_since(SESSION_START.get().copied().unwrap_or_else(Instant::now));
         for frame in &self.metadata_frames {
-            crate::streaming::video::metrics::METRICS
-                .video_metadata_sent
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             push_le(bytes, frame.server_data_key.to_le_bytes());
             push_le(bytes, frame.first_frame_packet_arrival_ms.to_le_bytes());
             push_le(bytes, frame.frame_submitted_ms.to_le_bytes());
@@ -355,24 +263,16 @@ impl InputQueue {
     }
 
     fn check_queue_and_packet(&mut self, force_send: bool) -> Option<Vec<u8>> {
-        // Reference flush rules: >5 pending metadata frames force a packet,
-        // smaller batches ride along with any other report type, and per-rAF
-        // batching keeps ~18-30 ms between packets. Gate metadata-only flushes on
-        // the oldest queued frame aging ≥30 ms so a 60 fps queue can't emit one
-        // packet per poll tick.
-        let metadata_due = METADATA_QUEUE
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .front()
-            .is_some_and(|queued| queued.arrival.elapsed() >= Duration::from_millis(30));
-        let should_send = force_send || !self.gamepads.is_empty() || !self.pointers.is_empty() || metadata_due;
+        // Render-timing metadata reports are not sent (reverted 55573ba4:
+        // "minimal values test best"); the wire format keeps the section.
+        let should_send = force_send || !self.gamepads.is_empty() || !self.pointers.is_empty();
         should_send.then(|| self.drain_packet())
     }
 
     fn drain_packet(&mut self) -> Vec<u8> {
         let mut packet = InputPacket::new(self.next_sequence());
         packet.set_data(
-            drain_video_metadata(),
+            Vec::new(),
             std::mem::take(&mut self.gamepads),
             std::mem::take(&mut self.pointers),
         );
