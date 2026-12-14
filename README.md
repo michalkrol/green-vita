@@ -97,6 +97,7 @@ fix it in `settings.invalid.json` and copy it back.
 | `direct_present` | `true` | Low-latency display (decodes straight into the screen buffer). Turned off automatically while a debug overlay is on. |
 | `decoder_drain` | `1` | Restarts the hardware decoder before a keyframe when it holds extra pictures, so latency the decoder built up does not stay. `0` = off. |
 | `low_delay_mode` | `-1` | Research (0.5.43): asks the hardware decoder for its low-delay mode at stream start. `-1` = not asked; `2`, `4` or `6` are the modes the firmware accepts. Not yet tested; see TODO item 5. |
+| `videodec_config` | `-1` | Research (0.5.44): `2` puts the decoder in the mode that accepts `low_delay_mode` (set both). `-1` = not called. |
 | `burst_queue` | `0` | `1` = absorb bursts with a deeper decode queue instead of skipping ahead. |
 | `dev_tools` | `false` | Shows the latency tools: the in-stream "Latency test" probe (result in `metrics.csv`) and the Settings latency-test square (for filming the Vita next to the TV). |
 | `latency_test_mode` | `false` | The latency-test square; needs `dev_tools`. |

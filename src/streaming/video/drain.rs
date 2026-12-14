@@ -34,6 +34,9 @@ pub(crate) const METHOD_REBUILD: u8 = 2;
 /// Hidden `low_delay_mode` setting (< 0 = not called), stored at stream start.
 pub(crate) static LOW_DELAY_MODE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
 
+/// Hidden `videodec_config` setting (< 0 = not called), stored at stream start.
+pub(crate) static VIDEODEC_CONFIG: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+
 /// Hidden `decoder_drain` setting, stored at stream start.
 pub(crate) static DECODER_DRAIN: AtomicU8 = AtomicU8::new(MODE_RESTART);
 /// Set by the decode thread while a drain waits for an IDR; the RTC pump

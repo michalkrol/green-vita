@@ -31,6 +31,23 @@ const RGBA8888_BYTES_PER_PIXEL: u32 = 4;
 unsafe extern "C" {
     #[link_name = "sceAvcdecSetLowDelayModeNongameapp_ld"]
     fn sceAvcdecSetLowDelayModeNongameapp(codec: SceVideodecType, mode: i32) -> i32;
+    #[link_name = "sceVideodecSetConfig_ld"]
+    fn sceVideodecSetConfig(codec: SceVideodecType, mode: i32) -> i32;
+}
+
+/// Kernel `_sceVideodecSetConfig` (3.65): codec 0x1001, refused while a
+/// decoder instance exists; mode 2 lets the low-delay flags through.
+fn apply_videodec_config() {
+    let mode = super::drain::VIDEODEC_CONFIG.load(std::sync::atomic::Ordering::Relaxed);
+    if mode < 0 {
+        return;
+    }
+    #[cfg(target_os = "vita")]
+    let ret = unsafe { sceVideodecSetConfig(SCE_VIDEODEC_TYPE_HW_AVCDEC, mode) };
+    #[cfg(not(target_os = "vita"))]
+    let ret = 0;
+    eprintln!("videodec config {mode}: ret {ret:#x}");
+    super::drain::note_session_fact(format!("videodec config {mode}: ret {ret:#x}"));
 }
 
 fn apply_low_delay_mode() {
@@ -76,6 +93,7 @@ impl AvcdecLibrary {
             numOfRefFrames: AVCDEC_NUM_REF_FRAMES,
             numOfStreams: 1,
         };
+        apply_videodec_config();
         let ret = unsafe { sceVideodecInitLibrary(SCE_VIDEODEC_TYPE_HW_AVCDEC, &init_info) };
         if ret < 0 {
             if module_loaded {

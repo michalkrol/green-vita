@@ -210,6 +210,10 @@ pub struct Settings {
     /// rejected (0x80620002), the two values tested in 0.5.19/0.5.21. Next
     /// stream start.
     pub low_delay_mode: i32,
+    /// Hidden, 0.5.44: sceVideodecSetConfig mode, called before the decoder
+    /// library starts. -1 = not called (default). 2 puts the codec engine in
+    /// the mode where `low_delay_mode` is accepted (kernel read, 3.65).
+    pub videodec_config: i32,
     /// Hidden, 0.5.28: absorb bursts instead of freezing. 1 = the decode
     /// queue may grow to 12 AUs and any backlog of 3+ is decoded without the
     /// pacing gap (catch-up); 0 = 6 AUs, catch-up only after a 500 ms
@@ -286,6 +290,7 @@ impl Default for Settings {
             probe_button: 0,
             decoder_drain: 1,
             low_delay_mode: -1,
+            videodec_config: -1,
             burst_queue: 0,
             direct_present: true,
             swap_shoulders_and_triggers: false,

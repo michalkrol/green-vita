@@ -42,7 +42,14 @@ history (`git log -- TODO.md`).
      bits 2 and 4, written to the codec engine (register bits 17/18,
      mask 0x60000). Mode 0 clears them, 1 is rejected (0x80620002): exactly
      the 0.5.19/0.5.21 results. Modes 2, 4, 6 never tried.
-   - Next: device test of `low_delay_mode` 2, 4, 6 (0.5.43). If none
+   - 0.5.43 device test: mode 2 refused (0x80620002). The codec engine
+     wrapper (`SceCodecEngineWrapper` 0x1ebce2c) passes the low-delay bits
+     only when its per-process context has field +4 == 1; that is set by
+     wrapper 0x1ebcd9c mode 2, reached from user space through
+     `sceVideodecSetConfig(0x1001, 2)` (kernel `_sceVideodecSetConfig`,
+     refused while a decoder instance exists).
+   - Next: device test of `videodec_config` 2 + `low_delay_mode` 2/4/6
+     (0.5.44). If none
      changes the hold, trace `_sceAvcdecDecode` (0x2280be1 -> core
      0x2278c54) to where a finished picture is held back, and patch it
      from a kernel plugin loaded by GreenVita through taiHEN.
