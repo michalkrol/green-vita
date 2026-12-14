@@ -13,7 +13,7 @@ menu-settings = 설정
 menu-logout = Microsoft에서 로그아웃
 
 settings-cloud = 클라우드
-settings-home = 홈
+settings-home = 내 콘솔
 settings-locale = 언어
 settings-game = 이 게임
 settings-swap-shoulders-triggers = 범퍼와 트리거 바꾸기
@@ -24,12 +24,12 @@ settings-home-host = 홈 호스트: { $host }
 action-back = 뒤로
 
 mode-select-cloud-subtitle = Xbox 클라우드 게이밍으로 플레이
-mode-select-home-subtitle = 아직 구현되지 않았습니다. 당분간 xVita를 사용하세요
+mode-select-home-subtitle = 로컬 네트워크의 Xbox 콘솔에서 스트리밍 — 원격 플레이
 
 paused-resume = 게임으로 돌아가기
 
-streaming-hold-back = 빠른 메뉴를 열려면 Back을 길게 누르세요
-connecting-cancel = 취소하려면 Circle을 누르세요
+streaming-hold-back = 빠른 메뉴를 열려면 SELECT를 길게 누르세요
+connecting-cancel = 취소하려면 ○ 버튼을 누르세요
 token-starting-sign-in = Microsoft 로그인 시작 중...
 token-at-uri = { $uri }
 
@@ -89,14 +89,14 @@ error-class-dns = 서버 주소를 확인할 수 없습니다 — Wi-Fi 연결�
 error-class-network = 네트워크 연결에 실패했습니다 — Wi-Fi 연결을 확인해 주세요
 
 paused-reconnect = 스트림 다시 연결
-stalled-banner = 대기 중 스트림이 중단되었습니다 — 콘솔이 영상 전송을 중지했습니다. 다시 시작으로 복구될 수 있으며, 안 되면 다시 연결하세요.
+stalled-banner = 대기 중 스트림이 멈췄습니다 — 콘솔이 영상 전송을 중지했습니다. '게임으로 돌아가기'로 복구될 수 있으며, 안 되면 '스트림 다시 연결'을 선택하세요.
 paused-xbox-guide = Xbox 가이드
 paused-latency-test = 지연 테스트
 paused-exit-stream = 스트림 종료
 paused-quit-app = 앱 종료 (LiveArea)
-paused-hint-view = View 길게 = 메뉴
-paused-hint-ps = PS 짧게 = 가이드 · PS 길게 = Vita 메뉴
-streaming-ps-hold-hint = 길게 눌러 PS 홈으로
+paused-hint-view = SELECT 길게 누르기 = 이 메뉴
+paused-hint-ps = PS 짧게 = Xbox 가이드 · PS 길게 = Vita 홈 화면
+streaming-ps-hold-hint = 떼고 PS를 다시 누르기 = Vita 홈 화면 · 계속 누르기 = Vita 빠른 메뉴
 net-cap-advice = 연결 확인: { $mbps } Mbps, RTT { $rtt } ms — 권장 상한: { $kbps } kbps
 net-cap-apply = 상한 적용
 net-cap-dismiss = 닫기
@@ -105,7 +105,7 @@ settings-swap-shoulders-sub = L/R이 LT/RT로, L2/R2 터치 영역이 LB/RB로 �
 settings-rear-touch-sub = 후면 터치패드 영역이 L2/R2/L3/R3를 누릅니다. 뒷면을 잡고 플레이한다면 끄세요.
 settings-front-touch-sub = 화면 영역이 게임의 터치 포인터 대신 L2/R2/L3/R3를 누릅니다.
 settings-ps-button-capture = PS 버튼 가로채기
-settings-ps-button-capture-sub = 짧게 = Xbox 가이드. 길게 누른 뒤 떼고 다시 누르기 = Vita 홈 화면, 계속 누르기 = 빠른 메뉴. 끄기 = PS 버튼이 평소처럼 동작합니다.
+settings-ps-button-capture-sub = 짧게 = Xbox 가이드. 길게 누른 뒤 떼고 다시 누르기 = Vita 홈 화면, 계속 누르기 = Vita 빠른 메뉴. 끄기 = PS 버튼이 평소처럼 동작합니다.
 settings-section-controls = 조작
 settings-section-video = 비디오
 settings-video-bitrate-cap = 비트레이트 상한: { $kbps } kbps

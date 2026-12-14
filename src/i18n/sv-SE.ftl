@@ -13,7 +13,7 @@ menu-settings = Inställningar
 menu-logout = Logga ut från Microsoft
 
 settings-cloud = Moln
-settings-home = Hem
+settings-home = Egen konsol
 settings-locale = Språk
 settings-game = Det här spelet
 settings-swap-shoulders-triggers = Byt axelknappar och avtryckare
@@ -24,11 +24,11 @@ settings-home-host = Hemvärd: { $host }
 action-back = Tillbaka
 
 mode-select-cloud-subtitle = Spel via Xbox Cloud Gaming
-mode-select-home-subtitle = Inte implementerat ännu — använd xVita så länge
+mode-select-home-subtitle = Strömma din Xbox-konsol i hemnätverket — fjärrspel
 
 paused-resume = Tillbaka till spelet
 
-streaming-hold-back = Håll Back för att öppna snabbmenyn
+streaming-hold-back = Håll in SELECT för att öppna snabbmenyn
 connecting-cancel = Tryck på Cirkel för att avbryta
 token-starting-sign-in = Startar Microsoft-inloggning...
 token-at-uri = på { $uri }
@@ -89,14 +89,14 @@ error-class-dns = Kunde inte hitta serveradressen — kontrollera Wi-Fi-anslutni
 error-class-network = Nätverksanslutningen misslyckades — kontrollera Wi-Fi-anslutningen
 
 paused-reconnect = Återanslut strömmen
-stalled-banner = Strömmen stannade vid inaktivitet — konsolen slutade skicka video. Återuppta kan återställa den; annars återanslut.
+stalled-banner = Strömmen stannade vid inaktivitet — konsolen slutade skicka video. ”Tillbaka till spelet” kan återställa den; välj annars ”Återanslut strömmen”.
 paused-xbox-guide = Xbox-guide
 paused-latency-test = Latenstest
 paused-exit-stream = Avsluta stream
 paused-quit-app = Avsluta appen (LiveArea)
-paused-hint-view = Håll View = meny
-paused-hint-ps = PS tryck = guide · PS håll = Vita-meny
-streaming-ps-hold-hint = Håll för PS-hem
+paused-hint-view = Håll in SELECT = den här menyn
+paused-hint-ps = PS tryck = Xbox-guide · PS håll = Vitas hemskärm
+streaming-ps-hold-hint = Släpp och tryck PS igen = Vitas hemskärm · fortsätt hålla = Vitas snabbmeny
 net-cap-advice = Nätverkstest: { $mbps } Mbit/s, { $rtt } ms RTT — föreslagen gräns: { $kbps } kbit/s
 net-cap-apply = Använd gräns
 net-cap-dismiss = Stäng
@@ -105,7 +105,7 @@ settings-swap-shoulders-sub = L/R fungerar som LT/RT och pekzonerna för L2/R2 s
 settings-rear-touch-sub = Zonerna på den bakre pekytan trycker L2/R2/L3/R3. Stäng av om du håller i baksidan.
 settings-front-touch-sub = Skärmens zoner trycker L2/R2/L3/R3 i stället för att fungera som pekare i spelet.
 settings-ps-button-capture = Fånga PS-knappen
-settings-ps-button-capture-sub = Tryck = Xbox-guide. Håll, släpp och tryck igen = Vitas hemskärm; fortsätt hålla = snabbmeny. Av = PS-knappen fungerar som vanligt.
+settings-ps-button-capture-sub = Tryck = Xbox-guide. Håll, släpp och tryck igen = Vitas hemskärm; fortsätt hålla = Vitas snabbmeny. Av = PS-knappen fungerar som vanligt.
 settings-section-controls = Kontroller
 settings-section-video = Video
 settings-video-bitrate-cap = Bithastighetsgräns: { $kbps } kbit/s

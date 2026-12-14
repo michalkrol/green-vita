@@ -13,7 +13,7 @@ menu-settings = Настройки
 menu-logout = Выйти из Microsoft
 
 settings-cloud = Облако
-settings-home = Дом
+settings-home = Своя консоль
 settings-locale = Язык
 settings-game = Эта игра
 settings-swap-shoulders-triggers = Поменять бамперы и триггеры
@@ -24,11 +24,11 @@ settings-home-host = Домашний хост: { $host }
 action-back = Назад
 
 mode-select-cloud-subtitle = Игры через Xbox Cloud Gaming
-mode-select-home-subtitle = Ещё не реализовано — пока используйте xVita
+mode-select-home-subtitle = Трансляция с вашей консоли Xbox по локальной сети — удалённая игра
 
 paused-resume = Вернуться в игру
 
-streaming-hold-back = Удерживайте Back, чтобы открыть быстрое меню
+streaming-hold-back = Удерживайте SELECT, чтобы открыть быстрое меню
 connecting-cancel = Нажмите Круг для отмены
 token-starting-sign-in = Запуск входа Microsoft...
 token-at-uri = на { $uri }
@@ -89,14 +89,14 @@ error-class-dns = Не удалось определить адрес серве
 error-class-network = Сбой сетевого подключения — проверьте соединение Wi-Fi
 
 paused-reconnect = Переподключить поток
-stalled-banner = Поток остановился из-за бездействия — консоль перестала отправлять видео. «Возобновить» может восстановить его; иначе переподключитесь.
+stalled-banner = Поток остановился из-за бездействия — консоль перестала отправлять видео. «Вернуться в игру» может восстановить его; иначе выберите «Переподключить поток».
 paused-xbox-guide = Гид Xbox
 paused-latency-test = Тест задержки
 paused-exit-stream = Завершить стрим
 paused-quit-app = Выйти из приложения (LiveArea)
-paused-hint-view = Удерживать View = меню
-paused-hint-ps = PS нажать = гид · PS удерживать = меню Vita
-streaming-ps-hold-hint = Удерживайте для выхода в PS Home
+paused-hint-view = Удерживать SELECT = это меню
+paused-hint-ps = PS нажать = гид Xbox · PS удерживать = главный экран Vita
+streaming-ps-hold-hint = Отпустите и снова нажмите PS = главный экран Vita · продолжайте удерживать = быстрое меню Vita
 net-cap-advice = Проверка сети: { $mbps } Мбит/с, { $rtt } мс RTT — рекомендуемый лимит: { $kbps } кбит/с
 net-cap-apply = Применить лимит
 net-cap-dismiss = Закрыть
@@ -105,7 +105,7 @@ settings-swap-shoulders-sub = L/R работают как LT/RT, а сенсор
 settings-rear-touch-sub = Зоны задней сенсорной панели нажимают L2/R2/L3/R3. Отключите, если держите консоль за заднюю панель.
 settings-front-touch-sub = Зоны экрана нажимают L2/R2/L3/R3 вместо работы сенсорным указателем в игре.
 settings-ps-button-capture = Перехватывать кнопку PS
-settings-ps-button-capture-sub = Нажатие = гид Xbox. Удерживать, отпустить и нажать снова = главный экран Vita; удерживать дольше = быстрое меню. Выкл. = кнопка PS работает как обычно.
+settings-ps-button-capture-sub = Нажатие = гид Xbox. Удерживать, отпустить и нажать снова = главный экран Vita; удерживать дольше = быстрое меню Vita. Выкл. = кнопка PS работает как обычно.
 settings-section-controls = Управление
 settings-section-video = Видео
 settings-video-bitrate-cap = Лимит битрейта: { $kbps } кбит/с

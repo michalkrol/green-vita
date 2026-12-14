@@ -18,17 +18,19 @@
 
 > [!NOTE]
 > **About this fork:** this GreenVita fork focuses on **local console
-> streaming (xHome)** — streaming from your own Xbox over the local network.
-> The xHome path is hardware-validated end-to-end (sign-in, session
-> brokering, WebRTC, hardware H.264 decode, input and audio) and is under
-> active quality development: packet-loss recovery, Wi-Fi-burst absorption
-> and latency tooling. Xbox Cloud Gaming (xCloud) still builds and launches,
-> but it is not the focus of this fork and is not actively tested.
+> streaming (xHome)**: streaming from your own Xbox over the local network.
+> Both modes are tested on hardware: home streaming from an Xbox One and
+> Xbox Cloud Gaming. Lost video packets are re-requested from the sender
+> (NACK/RTX), and the stream adapts its repair wait to your connection.
 
 ## Install
 
-You need a homebrew-enabled PS Vita with VitaShell and an Xbox account that has
-access to Xbox Cloud Gaming.
+You need a homebrew-enabled PS Vita with VitaShell and a Microsoft account:
+- **Home streaming:** your own Xbox on the same network, signed in with the
+  same account, with Remote Play enabled (Settings → Devices & connections →
+  Remote features).
+- **Cloud:** a Game Pass subscription that includes Xbox Cloud Gaming, in a
+  country where it is available.
 
 1. Download `green-vita.vpk` from the
    [latest release](https://github.com/michalkrol/green-vita/releases/latest).
@@ -71,8 +73,8 @@ All settings are saved in `ux0:data/xcloud-rust/settings.json`.
 | | Rear touch for L2/R2/L3/R3 | The rear touchpad's zones press L2/R2/L3/R3. Turn off if you grip the back. |
 | | Front touch for L2/R2/L3/R3 | The front screen's zones press those buttons instead of acting as a touch pointer. |
 | Controls | Swap bumpers and triggers (all games) | The same swap for every stream, home included. |
-| | Capture PS button | Tap = Xbox guide. Hold, release and press again = Vita home screen; keep holding = Quick Menu. Off = the PS button behaves as usual. (The in-stream menu is View held.) |
-| Video | Bitrate cap | Upper limit for the video stream, 500-8000 kbps or none (Left/Right to change). Lower it if the picture breaks up on weak Wi-Fi. Next stream. |
+| | Capture PS button | Tap = Xbox guide. Hold, release and press again = Vita home screen; keep holding = the Vita's Quick Menu. Off = the PS button behaves as usual. The in-stream menu opens with SELECT held for 1.5 s (a short SELECT press goes to the game as View). |
+| Video | Bitrate cap | Upper limit for the video stream: none, or 500-8000 kbps (Left/Right to change). **Default 5000 kbps**: the Vita's 960x544 screen gains little above it, and lower limits help when the picture breaks up on weak Wi-Fi. "None" lets the console choose (it can send more, in bursts). Next stream. |
 | | Loss repair: Auto / Off | Auto briefly holds a damaged frame (up to ~45 ms) while lost packets are resent, only when resends arrive in time on your connection; Off shows the damage and waits for a keyframe. Live. |
 | Diagnostics | Debug overlay: Off / FPS + bitrate / Full | Live statistics over the picture. While on, the stream uses the standard display path (~1 frame more latency). Next stream. |
 
@@ -233,6 +235,7 @@ The destination directory must already exist. Install the VPK before using
 `VITA_UPLOAD_DIR` exists on the Vita memory card.
 
 </details>
+
 ## Credits
 
 - [Day-OS/green-vita](https://github.com/day-os/green-vita), the founder of green-vita project this fork is based on.

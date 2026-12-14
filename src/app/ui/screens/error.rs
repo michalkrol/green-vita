@@ -19,22 +19,17 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
             ui.colored_label(theme.text_bright, reason);
             ui.add(egui::Label::new(egui::RichText::new(details).color(theme.text)).wrap());
         }
-        ui.colored_label(
-            theme.text,
-            host_text(
-                &i18n,
-                "settings-cloud-host",
-                &app.service.api.config.cloud.host,
-            ),
-        );
-        ui.colored_label(
-            theme.text,
-            host_text(
-                &i18n,
-                "settings-home-host",
-                &app.service.api.config.home.host,
-            ),
-        );
+        // The hosts come from the sign-in response: before a successful
+        // sign-in they are empty, and an empty "Cloud host:" line misleads.
+        let config = &app.service.api.config;
+        for (key, host) in [
+            ("settings-cloud-host", &config.cloud.host),
+            ("settings-home-host", &config.home.host),
+        ] {
+            if !host.is_empty() {
+                ui.colored_label(theme.text, host_text(&i18n, key, host));
+            }
+        }
         if ui.button(i18n.text("action-back")).clicked() {
             commands.push(InputCommand::Back.into());
         }

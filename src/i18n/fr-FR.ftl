@@ -13,7 +13,7 @@ menu-settings = Paramètres
 menu-logout = Se déconnecter de Microsoft
 
 settings-cloud = Cloud
-settings-home = Maison
+settings-home = Ma console
 settings-locale = Langue
 settings-game = Ce jeu
 settings-swap-shoulders-triggers = Inverser boutons latéraux et gâchettes
@@ -24,11 +24,11 @@ settings-home-host = Hôte local : { $host }
 action-back = Retour
 
 mode-select-cloud-subtitle = Jeux via Xbox Cloud Gaming
-mode-select-home-subtitle = Pas encore implémenté — utilisez xVita pour le moment
+mode-select-home-subtitle = Diffusez votre console Xbox sur le réseau local — Jeu à distance
 
 paused-resume = Retour au jeu
 
-streaming-hold-back = Maintenir Back pour ouvrir le menu rapide
+streaming-hold-back = Maintenez SELECT pour ouvrir le menu rapide
 connecting-cancel = Appuyer sur Cercle pour annuler
 token-starting-sign-in = Connexion Microsoft en cours...
 token-at-uri = sur { $uri }
@@ -51,7 +51,7 @@ title-none-returned = Aucun jeu reçu
 title-token-hint = Vérifiez l'authentification et le serveur xCloud
 console-requesting = Demande de la liste des consoles...
 console-none-returned = Aucune console reçue
-console-remote-play-hint = Vérifiez que la lecture à distance est activée sur Xbox
+console-remote-play-hint = Vérifiez que le jeu à distance est activé sur Xbox
 console-token-hint = Vérifiez l'authentification et le serveur Xbox Home
 console-account-hint = La console doit utiliser le même compte Microsoft
 connecting-target = Cible : { $value }
@@ -89,14 +89,14 @@ error-class-dns = Impossible de résoudre l'adresse du serveur — vérifiez la 
 error-class-network = Échec de la connexion réseau — vérifiez la connexion Wi-Fi
 
 paused-reconnect = Reconnecter le flux
-stalled-banner = Flux interrompu pendant l'inactivité — la console n'envoie plus de vidéo. « Reprendre » peut le rétablir ; sinon, reconnectez-vous.
+stalled-banner = Flux interrompu pendant l'inactivité — la console n'envoie plus de vidéo. « Retour au jeu » peut le rétablir ; sinon, choisissez « Reconnecter le flux ».
 paused-xbox-guide = Guide Xbox
 paused-latency-test = Test de latence
 paused-exit-stream = Quitter le stream
 paused-quit-app = Quitter l'appli (LiveArea)
-paused-hint-view = Maintenir View = menu
-paused-hint-ps = PS bref = guide · PS maintenu = menu Vita
-streaming-ps-hold-hint = Maintenir pour l'accueil PS
+paused-hint-view = Maintenir SELECT = ce menu
+paused-hint-ps = PS bref = guide Xbox · PS maintenu = écran d'accueil Vita
+streaming-ps-hold-hint = Relâchez puis réappuyez sur PS = écran d'accueil Vita · maintenez = menu rapide de la Vita
 net-cap-advice = Test réseau : { $mbps } Mbit/s, { $rtt } ms RTT — limite conseillée : { $kbps } kbit/s
 net-cap-apply = Appliquer la limite
 net-cap-dismiss = Ignorer
@@ -105,7 +105,7 @@ settings-swap-shoulders-sub = L/R deviennent LT/RT, et les zones tactiles de L2/
 settings-rear-touch-sub = Les zones du pavé arrière appuient sur L2/R2/L3/R3. Désactivez-le si vous tenez la console par l'arrière.
 settings-front-touch-sub = Les zones de l'écran appuient sur L2/R2/L3/R3 au lieu de servir de pointeur tactile pour le jeu.
 settings-ps-button-capture = Capturer le bouton PS
-settings-ps-button-capture-sub = Appui bref = guide Xbox. Maintenir, relâcher puis appuyer à nouveau = écran d'accueil Vita ; maintenir plus longtemps = menu rapide. Désactivé = le bouton PS fonctionne normalement.
+settings-ps-button-capture-sub = Appui bref = guide Xbox. Maintenir, relâcher puis appuyer à nouveau = écran d'accueil Vita ; maintenir plus longtemps = menu rapide de la Vita. Désactivé = le bouton PS fonctionne normalement.
 settings-section-controls = Commandes
 settings-section-video = Vidéo
 settings-video-bitrate-cap = Limite de débit : { $kbps } kbit/s

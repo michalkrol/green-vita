@@ -13,7 +13,7 @@ menu-settings = Ayarlar
 menu-logout = Microsoft oturumunu kapat
 
 settings-cloud = Bulut
-settings-home = Ev
+settings-home = Kendi konsolum
 settings-locale = Dil
 settings-game = Bu oyun
 settings-swap-shoulders-triggers = Omuz tuşları ile tetikleri değiştir
@@ -24,11 +24,11 @@ settings-home-host = Ev ana makinesi: { $host }
 action-back = Geri
 
 mode-select-cloud-subtitle = Xbox Cloud Gaming ile oyun oyna
-mode-select-home-subtitle = Henüz uygulanmadı — şimdilik xVita kullanın
+mode-select-home-subtitle = Yerel ağdaki Xbox konsolunuzdan yayın — Uzaktan Oynama
 
 paused-resume = Oyuna dön
 
-streaming-hold-back = Hızlı menüyü açmak için Back tuşunu basılı tut
+streaming-hold-back = Hızlı menüyü açmak için SELECT tuşunu basılı tutun
 connecting-cancel = İptal etmek için Daire'ye bas
 token-starting-sign-in = Microsoft oturumu başlatılıyor...
 token-at-uri = { $uri } adresinde
@@ -89,14 +89,14 @@ error-class-dns = Sunucu adresi çözümlenemedi — Wi-Fi bağlantısını kont
 error-class-network = Ağ bağlantısı başarısız oldu — Wi-Fi bağlantısını kontrol edin
 
 paused-reconnect = Yayını yeniden bağla
-stalled-banner = Etkinlik yokluğunda yayın durdu — konsol video göndermeyi bıraktı. Devam etmek kurtarabilir; olmazsa yeniden bağlanın.
+stalled-banner = Hareketsizlik sırasında yayın durdu — konsol video göndermeyi bıraktı. "Oyuna dön" yayını kurtarabilir; olmazsa "Yayını yeniden bağla" seçeneğini seçin.
 paused-xbox-guide = Xbox rehberi
 paused-latency-test = Gecikme testi
 paused-exit-stream = Yayından çık
 paused-quit-app = Uygulamadan çık (LiveArea)
-paused-hint-view = View basılı tut = menü
-paused-hint-ps = PS dokun = rehber · PS basılı tut = Vita menüsü
-streaming-ps-hold-hint = PS ana ekranı için basılı tut
+paused-hint-view = SELECT basılı tut = bu menü
+paused-hint-ps = PS kısa bas = Xbox rehberi · PS basılı tut = Vita ana ekranı
+streaming-ps-hold-hint = Bırakıp PS tuşuna tekrar basın = Vita ana ekranı · basılı tutmaya devam = Vita hızlı menüsü
 net-cap-advice = Bağlantı testi: { $mbps } Mbps, { $rtt } ms RTT — önerilen sınır: { $kbps } kbps
 net-cap-apply = Sınırı uygula
 net-cap-dismiss = Kapat
@@ -105,7 +105,7 @@ settings-swap-shoulders-sub = L/R, LT/RT gibi; L2/R2 dokunma alanları ise LB/RB
 settings-rear-touch-sub = Arka dokunmatik yüzeyin alanları L2/R2/L3/R3 tuşlarına basar. Konsolu arkasından tutuyorsanız kapatın.
 settings-front-touch-sub = Ekranın alanları, oyun için dokunmatik imleç olmak yerine L2/R2/L3/R3 tuşlarına basar.
 settings-ps-button-capture = PS tuşunu yakala
-settings-ps-button-capture-sub = Dokun = Xbox rehberi. Basılı tut, bırak ve tekrar bas = Vita ana ekranı; basılı tutmaya devam et = hızlı menü. Kapalı = PS tuşu normal çalışır.
+settings-ps-button-capture-sub = Dokun = Xbox rehberi. Basılı tut, bırak ve tekrar bas = Vita ana ekranı; basılı tutmaya devam et = Vita hızlı menüsü. Kapalı = PS tuşu normal çalışır.
 settings-section-controls = Kontroller
 settings-section-video = Video
 settings-video-bitrate-cap = Bit hızı sınırı: { $kbps } kbps

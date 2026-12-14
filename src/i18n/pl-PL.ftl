@@ -13,7 +13,7 @@ menu-settings = Ustawienia
 menu-logout = Wyloguj z Microsoft
 
 settings-cloud = Chmura
-settings-home = Dom
+settings-home = Własna konsola
 settings-locale = Język
 settings-game = Ta gra
 settings-swap-shoulders-triggers = Zamień przyciski ramion i spusty
@@ -24,11 +24,11 @@ settings-home-host = Host domowy: { $host }
 action-back = Wstecz
 
 mode-select-cloud-subtitle = Gry przez Xbox Cloud Gaming
-mode-select-home-subtitle = Jeszcze nie zaimplementowano — na razie użyj xVita
+mode-select-home-subtitle = Strumieniuj grę z własnej konsoli Xbox w sieci lokalnej — gra zdalna
 
 paused-resume = Wróć do gry
 
-streaming-hold-back = Przytrzymaj Back, aby otworzyć szybkie menu
+streaming-hold-back = Przytrzymaj SELECT, aby otworzyć szybkie menu
 connecting-cancel = Naciśnij Kółko, aby anulować
 token-starting-sign-in = Rozpoczynanie logowania Microsoft...
 token-at-uri = na { $uri }
@@ -89,14 +89,14 @@ error-class-dns = Nie można rozwiązać adresu serwera — sprawdź połączeni
 error-class-network = Połączenie sieciowe nie powiodło się — sprawdź połączenie Wi-Fi
 
 paused-reconnect = Połącz strumień ponownie
-stalled-banner = Strumień zatrzymany po bezczynności — konsola przestała wysyłać obraz. „Wznów“ może go przywrócić; w przeciwnym razie połącz ponownie.
+stalled-banner = Strumień zatrzymany po bezczynności — konsola przestała wysyłać obraz. „Wróć do gry” może go przywrócić; w przeciwnym razie wybierz „Połącz strumień ponownie”.
 paused-xbox-guide = Przewodnik Xbox
 paused-latency-test = Test opóźnienia
 paused-exit-stream = Zakończ stream
 paused-quit-app = Zamknij aplikację (LiveArea)
-paused-hint-view = Przytrzymaj View = menu
-paused-hint-ps = PS krótko = przewodnik · PS przytrzymaj = menu Vity
-streaming-ps-hold-hint = Przytrzymaj, aby wyjść do ekranu PS
+paused-hint-view = Przytrzymaj SELECT = to menu
+paused-hint-ps = PS krótko = przewodnik Xbox · PS przytrzymaj = ekran główny Vity
+streaming-ps-hold-hint = Puść i naciśnij PS ponownie = ekran główny Vity · trzymaj dalej = szybkie menu Vity
 net-cap-advice = Test łącza: { $mbps } Mb/s, { $rtt } ms RTT — sugerowany limit: { $kbps } kb/s
 net-cap-apply = Zastosuj limit
 net-cap-dismiss = Odrzuć
@@ -105,7 +105,7 @@ settings-swap-shoulders-sub = L/R działają jak LT/RT, a strefy dotykowe L2/R2 
 settings-rear-touch-sub = Strefy tylnego panelu dotykowego naciskają L2/R2/L3/R3. Wyłącz, jeśli trzymasz konsolę za tył.
 settings-front-touch-sub = Strefy ekranu naciskają L2/R2/L3/R3 zamiast działać jak wskaźnik dotykowy w grze.
 settings-ps-button-capture = Przechwytuj przycisk PS
-settings-ps-button-capture-sub = Dotknięcie = przewodnik Xbox. Przytrzymaj, puść i naciśnij ponownie = ekran główny Vity; trzymaj dłużej = szybkie menu. Wyłączone = przycisk PS działa jak zwykle.
+settings-ps-button-capture-sub = Dotknięcie = przewodnik Xbox. Przytrzymaj, puść i naciśnij ponownie = ekran główny Vity; trzymaj dłużej = szybkie menu Vity. Wyłączone = przycisk PS działa jak zwykle.
 settings-section-controls = Sterowanie
 settings-section-video = Wideo
 settings-video-bitrate-cap = Limit bitrate: { $kbps } kb/s

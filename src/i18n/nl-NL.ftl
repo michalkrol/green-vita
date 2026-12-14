@@ -13,7 +13,7 @@ menu-settings = Instellingen
 menu-logout = Afmelden bij Microsoft
 
 settings-cloud = Cloud
-settings-home = Thuis
+settings-home = Eigen console
 settings-locale = Taal
 settings-game = Deze game
 settings-swap-shoulders-triggers = Bumpers en triggers wisselen
@@ -24,11 +24,11 @@ settings-home-host = Thuishost: { $host }
 action-back = Terug
 
 mode-select-cloud-subtitle = Games via Xbox Cloud Gaming
-mode-select-home-subtitle = Nog niet geïmplementeerd — gebruik voorlopig xVita
+mode-select-home-subtitle = Stream je Xbox-console via het lokale netwerk — Remote Play
 
 paused-resume = Terug naar het spel
 
-streaming-hold-back = Houd Back ingedrukt om het snelmenu te openen
+streaming-hold-back = Houd SELECT ingedrukt om het snelmenu te openen
 connecting-cancel = Druk op Cirkel om te annuleren
 token-starting-sign-in = Microsoft-aanmelding starten...
 token-at-uri = op { $uri }
@@ -89,14 +89,14 @@ error-class-dns = Kon het serveradres niet oplossen — controleer de wifi-verbi
 error-class-network = Netwerkverbinding mislukt — controleer de wifi-verbinding
 
 paused-reconnect = Stream opnieuw verbinden
-stalled-banner = Stream vastgelopen door inactiviteit — de console stuurt geen video meer. Hervatten kan herstellen; anders opnieuw verbinden.
+stalled-banner = Stream vastgelopen door inactiviteit — de console stuurt geen video meer. ‘Terug naar het spel’ kan hem herstellen; kies anders ‘Stream opnieuw verbinden’.
 paused-xbox-guide = Xbox-gids
 paused-latency-test = Latentietest
 paused-exit-stream = Stream stoppen
 paused-quit-app = App afsluiten (LiveArea)
-paused-hint-view = View vasthouden = menu
-paused-hint-ps = PS tikken = gids · PS vasthouden = Vita-menu
-streaming-ps-hold-hint = Vasthouden voor PS-home
+paused-hint-view = SELECT ingedrukt houden = dit menu
+paused-hint-ps = PS tikken = Xbox-gids · PS vasthouden = Vita-startscherm
+streaming-ps-hold-hint = Loslaten en PS opnieuw drukken = Vita-startscherm · blijven vasthouden = Vita-snelmenu
 net-cap-advice = Verbindingstest: { $mbps } Mbps, { $rtt } ms RTT — aanbevolen limiet: { $kbps } kbps
 net-cap-apply = Limiet toepassen
 net-cap-dismiss = Sluiten
@@ -105,7 +105,7 @@ settings-swap-shoulders-sub = L/R werken als LT/RT, en de aanraakzones voor L2/R
 settings-rear-touch-sub = De zones van het achterste touchpad drukken L2/R2/L3/R3 in. Zet uit als je de achterkant vasthoudt.
 settings-front-touch-sub = De zones van het scherm drukken L2/R2/L3/R3 in, in plaats van als aanraakaanwijzer voor de game te werken.
 settings-ps-button-capture = PS-knop onderscheppen
-settings-ps-button-capture-sub = Tik = Xbox-gids. Vasthouden, loslaten en opnieuw drukken = Vita-startscherm; blijven vasthouden = snelmenu. Uit = de PS-knop werkt zoals normaal.
+settings-ps-button-capture-sub = Tik = Xbox-gids. Vasthouden, loslaten en opnieuw drukken = Vita-startscherm; blijven vasthouden = Vita-snelmenu. Uit = de PS-knop werkt zoals normaal.
 settings-section-controls = Bediening
 settings-section-video = Video
 settings-video-bitrate-cap = Bitratelimiet: { $kbps } kbps

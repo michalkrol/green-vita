@@ -13,7 +13,7 @@ menu-settings = الإعدادات
 menu-logout = تسجيل الخروج من Microsoft
 
 settings-cloud = السحابة
-settings-home = المنزل
+settings-home = جهازي
 settings-locale = اللغة
 settings-game = هذه اللعبة
 settings-swap-shoulders-triggers = تبديل الأزرار الكتفية والزنادات
@@ -24,11 +24,11 @@ settings-home-host = المضيف المنزلي: { $host }
 action-back = رجوع
 
 mode-select-cloud-subtitle = ألعاب عبر Xbox Cloud Gaming
-mode-select-home-subtitle = غير منفذ بعد — استخدم xVita في الوقت الحالي
+mode-select-home-subtitle = بث من جهاز Xbox الخاص بك عبر الشبكة المحلية — اللعب عن بُعد
 
 paused-resume = العودة إلى اللعبة
 
-streaming-hold-back = اضغط مطولًا على Back لفتح القائمة السريعة
+streaming-hold-back = اضغط مطولًا على SELECT لفتح القائمة السريعة
 connecting-cancel = اضغط دائرة للإلغاء
 token-starting-sign-in = جارٍ بدء تسجيل الدخول إلى Microsoft...
 token-at-uri = على { $uri }
@@ -89,14 +89,14 @@ error-class-dns = تعذر تحديد عنوان الخادم — تحقق من 
 error-class-network = فشل الاتصال بالشبكة — تحقق من اتصال Wi-Fi
 
 paused-reconnect = إعادة اتصال البث
-stalled-banner = توقف البث أثناء الخمول — توقفت وحدة التحكم عن إرسال الفيديو. قد يستعيده «استئناف»؛ وإلا فأعد الاتصال.
+stalled-banner = توقف البث أثناء الخمول — توقف الجهاز عن إرسال الفيديو. قد يستعيده «العودة إلى اللعبة»؛ وإلا فاختر «إعادة اتصال البث».
 paused-xbox-guide = دليل Xbox
 paused-latency-test = اختبار التأخير
 paused-exit-stream = إنهاء البث
 paused-quit-app = إغلاق التطبيق (LiveArea)
-paused-hint-view = اضغط View مطولًا = القائمة
-paused-hint-ps = PS نقرة = الدليل · PS ضغط مطول = قائمة Vita
-streaming-ps-hold-hint = اضغط مطولًا للعودة إلى شاشة PS الرئيسية
+paused-hint-view = ضغط مطوّل على SELECT = هذه القائمة
+paused-hint-ps = نقرة PS = دليل Xbox · ضغط مطوّل على PS = شاشة Vita الرئيسية
+streaming-ps-hold-hint = اترك الزر ثم اضغط PS مجددًا = شاشة Vita الرئيسية · واصل الضغط = قائمة Vita السريعة
 net-cap-advice = فحص الاتصال: { $mbps } ميغابت/ث، { $rtt } مللي ث RTT — الحد المقترح: { $kbps } كيلوبت/ث
 net-cap-apply = تطبيق الحد
 net-cap-dismiss = تجاهل
@@ -105,7 +105,7 @@ settings-swap-shoulders-sub = يعمل L/R كـ LT/RT، وتعمل مناطق ا
 settings-rear-touch-sub = تضغط مناطق لوحة اللمس الخلفية على L2/R2/L3/R3. أوقفه إذا كنت تمسك الجهاز من الخلف.
 settings-front-touch-sub = تضغط مناطق الشاشة على L2/R2/L3/R3 بدلًا من العمل كمؤشر لمس في اللعبة.
 settings-ps-button-capture = التقاط زر PS
-settings-ps-button-capture-sub = نقرة = دليل Xbox. ضغط مطول ثم ترك ثم ضغط مرة أخرى = شاشة Vita الرئيسية؛ الاستمرار في الضغط = القائمة السريعة. إيقاف = يعمل زر PS كالمعتاد.
+settings-ps-button-capture-sub = نقرة = دليل Xbox. ضغط مطول ثم ترك ثم ضغط مرة أخرى = شاشة Vita الرئيسية؛ الاستمرار في الضغط = قائمة Vita السريعة. إيقاف = يعمل زر PS كالمعتاد.
 settings-section-controls = التحكم
 settings-section-video = الفيديو
 settings-video-bitrate-cap = حد معدل البت: { $kbps } كيلوبت/ث

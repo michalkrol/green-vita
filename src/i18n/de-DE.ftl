@@ -13,7 +13,7 @@ menu-settings = Einstellungen
 menu-logout = Von Microsoft abmelden
 
 settings-cloud = Cloud
-settings-home = Zuhause
+settings-home = Heimkonsole
 settings-locale = Sprache
 settings-game = Dieses Spiel
 settings-swap-shoulders-triggers = Schultertasten und Trigger tauschen
@@ -24,11 +24,11 @@ settings-home-host = Heim-Host: { $host }
 action-back = Zurück
 
 mode-select-cloud-subtitle = Spiele über Xbox Cloud Gaming
-mode-select-home-subtitle = Noch nicht implementiert — nutze vorerst xVita
+mode-select-home-subtitle = Streame deine Xbox-Konsole im Heimnetz — Remote Play
 
 paused-resume = Zurück zum Spiel
 
-streaming-hold-back = Back gedrückt halten, um das Schnellmenü zu öffnen
+streaming-hold-back = SELECT gedrückt halten, um das Schnellmenü zu öffnen
 connecting-cancel = Kreis drücken zum Abbrechen
 token-starting-sign-in = Microsoft-Anmeldung wird gestartet...
 token-at-uri = unter { $uri }
@@ -89,14 +89,14 @@ error-class-dns = Serveradresse konnte nicht aufgelöst werden — WLAN-Verbindu
 error-class-network = Netzwerkverbindung fehlgeschlagen — WLAN-Verbindung prüfen
 
 paused-reconnect = Stream neu verbinden
-stalled-banner = Stream nach Inaktivität unterbrochen — die Konsole sendet kein Video mehr. „Fortsetzen“ kann ihn wiederbeleben, andernfalls neu verbinden.
+stalled-banner = Stream nach Inaktivität unterbrochen — die Konsole sendet kein Video mehr. „Zurück zum Spiel“ kann ihn wiederbeleben, sonst „Stream neu verbinden“ wählen.
 paused-xbox-guide = Xbox-Guide
 paused-latency-test = Latenztest
 paused-exit-stream = Stream beenden
 paused-quit-app = App beenden (LiveArea)
-paused-hint-view = View halten = Menü
-paused-hint-ps = PS tippen = Guide · PS halten = Vita-Menü
-streaming-ps-hold-hint = Halten für PS-Home
+paused-hint-view = SELECT halten = dieses Menü
+paused-hint-ps = PS tippen = Xbox-Guide · PS halten = Vita-Startbildschirm
+streaming-ps-hold-hint = Loslassen, dann PS erneut drücken = Vita-Startbildschirm · weiter halten = Vita-Schnellmenü
 net-cap-advice = Verbindungstest: { $mbps } Mbit/s, { $rtt } ms RTT — empfohlenes Limit: { $kbps } kbit/s
 net-cap-apply = Limit übernehmen
 net-cap-dismiss = Schließen
@@ -105,7 +105,7 @@ settings-swap-shoulders-sub = L/R wirken als LT/RT, die Touch-Zonen für L2/R2 a
 settings-rear-touch-sub = Die Zonen des hinteren Touchpads drücken L2/R2/L3/R3. Ausschalten, wenn du die Rückseite festhältst.
 settings-front-touch-sub = Die Zonen des Bildschirms drücken L2/R2/L3/R3, statt als Touch-Zeiger für das Spiel zu dienen.
 settings-ps-button-capture = PS-Taste abfangen
-settings-ps-button-capture-sub = Tippen = Xbox-Guide. Halten, loslassen und erneut drücken = Vita-Startbildschirm; weiter halten = Schnellmenü. Aus = die PS-Taste funktioniert wie gewohnt.
+settings-ps-button-capture-sub = Tippen = Xbox-Guide. Halten, loslassen und erneut drücken = Vita-Startbildschirm; weiter halten = Vita-Schnellmenü. Aus = die PS-Taste funktioniert wie gewohnt.
 settings-section-controls = Steuerung
 settings-section-video = Video
 settings-video-bitrate-cap = Bitrate-Limit: { $kbps } kbit/s

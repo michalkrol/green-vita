@@ -178,6 +178,8 @@ pub struct Settings {
     /// as misleading — the console encodes ~60 fps regardless of the
     /// `a=framerate` SDP attribute (54-session src_fps survey: 58 median
     /// across every era, cap, and setting). The offer always requests 60.
+    /// `null` (an emptied value) means the default, 5000; 0 means no cap.
+    #[serde(deserialize_with = "bitrate_or_default")]
     pub video_bitrate_kbps: u32,
     /// Shows internal stream/session state on the `Streaming` screen. Off by default.
     pub stream_debug_mode: StreamDebugMode,
@@ -261,13 +263,18 @@ impl Default for GameProfile {
     }
 }
 
+fn bitrate_or_default<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    use serde::Deserialize;
+    Ok(Option::<u32>::deserialize(deserializer)?.unwrap_or(Settings::default().video_bitrate_kbps))
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
             locale: Locale::default(),
             stream_debug_mode: StreamDebugMode::default(),
             home_console_ip: None,
-            video_bitrate_kbps: 15_000,
+            video_bitrate_kbps: 5_000,
             repair_window: RepairWindow::default(),
             twcc_feedback: TwccFeedback::default(),
             probe_button: 0,
@@ -433,5 +440,24 @@ mod region_bypass_tests {
         for key in ["\"region_bypass_ip\":null", "\"home_console_ip\":null", "\"dev_tools\":false", "\"twcc_feedback\":\"Auto\""] {
             assert!(json.contains(key), "{key} missing from {json}");
         }
+    }
+}
+
+#[cfg(test)]
+mod bitrate_default_tests {
+    use super::*;
+
+    #[test]
+    fn new_install_caps_at_5000() {
+        assert_eq!(Settings::default().video_bitrate_kbps, 5_000);
+    }
+
+    #[test]
+    fn set_cap_is_kept_and_missing_or_empty_means_5000() {
+        let cap = |json: &str| serde_json::from_str::<Settings>(json).unwrap().video_bitrate_kbps;
+        assert_eq!(cap(r#"{}"#), 5_000);
+        assert_eq!(cap(r#"{"video_bitrate_kbps":null}"#), 5_000);
+        assert_eq!(cap(r#"{"video_bitrate_kbps":0}"#), 0);
+        assert_eq!(cap(r#"{"video_bitrate_kbps":15000}"#), 15_000);
     }
 }

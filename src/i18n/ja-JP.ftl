@@ -13,7 +13,7 @@ menu-settings = 設定
 menu-logout = Microsoft からサインアウト
 
 settings-cloud = クラウド
-settings-home = ホーム
+settings-home = 自分の本体
 settings-locale = 言語
 settings-game = このゲーム
 settings-swap-shoulders-triggers = バンパーとトリガーを入れ替え
@@ -24,11 +24,11 @@ settings-home-host = ホームホスト: { $host }
 action-back = 戻る
 
 mode-select-cloud-subtitle = Xbox Cloud Gaming でゲームをプレイ
-mode-select-home-subtitle = 未実装です。当面は xVita を使用してください
+mode-select-home-subtitle = ローカルネットワーク上の Xbox 本体からストリーミング — リモートプレイ
 
 paused-resume = ゲームに戻る
 
-streaming-hold-back = Back を長押ししてクイックメニューを開く
+streaming-hold-back = SELECT を長押しでクイックメニューを開く
 connecting-cancel = キャンセルするには○を押してください
 token-starting-sign-in = Microsoft サインインを開始しています...
 token-at-uri = { $uri }
@@ -89,14 +89,14 @@ error-class-dns = サーバーのアドレスを解決できませんでした �
 error-class-network = ネットワーク接続に失敗しました — Wi-Fi 接続を確認してください
 
 paused-reconnect = ストリームを再接続
-stalled-banner = アイドル中にストリームが停止しました — 本体が映像を送信していません。「再開」で復帰する場合もあります。しなければ再接続してください。
+stalled-banner = 待機中にストリームが停止しました — 本体が映像を送信していません。「ゲームに戻る」で復帰する場合があります。復帰しない場合は「ストリームを再接続」を選んでください。
 paused-xbox-guide = Xboxガイド
 paused-latency-test = 遅延テスト
 paused-exit-stream = ストリームを終了
 paused-quit-app = アプリを終了（LiveArea）
-paused-hint-view = View長押し = メニュー
-paused-hint-ps = PS短押し = ガイド · PS長押し = Vitaメニュー
-streaming-ps-hold-hint = 長押しでPSホームへ
+paused-hint-view = SELECT 長押し = このメニュー
+paused-hint-ps = PS 短押し = Xboxガイド · PS 長押し = Vitaのホーム画面
+streaming-ps-hold-hint = 離してもう一度 PS = Vitaのホーム画面 · 押し続ける = Vitaのクイックメニュー
 net-cap-advice = 回線チェック: { $mbps } Mbps、RTT { $rtt } ms — 推奨上限: { $kbps } kbps
 net-cap-apply = 上限を適用
 net-cap-dismiss = 閉じる
@@ -105,7 +105,7 @@ settings-swap-shoulders-sub = L/RがLT/RTとして、L2/R2のタッチ領域がL
 settings-rear-touch-sub = 背面タッチパッドの領域でL2/R2/L3/R3を押します。背面を握る場合はオフにしてください。
 settings-front-touch-sub = 画面の領域が、ゲーム用のタッチポインターではなくL2/R2/L3/R3として働きます。
 settings-ps-button-capture = PSボタンを取得
-settings-ps-button-capture-sub = 短押し = Xboxガイド。長押しして離し、もう一度押す = Vitaのホーム画面。押し続ける = クイックメニュー。オフ = PSボタンは通常どおり動作します。
+settings-ps-button-capture-sub = 短押し = Xboxガイド。長押しして離し、もう一度押す = Vitaのホーム画面。押し続ける = Vitaのクイックメニュー。オフ = PSボタンは通常どおり動作します。
 settings-section-controls = 操作
 settings-section-video = ビデオ
 settings-video-bitrate-cap = ビットレート上限: { $kbps } kbps

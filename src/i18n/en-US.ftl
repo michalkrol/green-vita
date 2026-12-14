@@ -26,11 +26,11 @@ paused-xbox-guide = Xbox guide
 paused-latency-test = Latency test
 paused-exit-stream = Exit stream
 paused-quit-app = Quit app (LiveArea)
-paused-hint-view = View hold = menu
-paused-hint-ps = PS tap = guide · PS hold = Vita menu
+paused-hint-view = Hold SELECT = this menu
+paused-hint-ps = PS tap = Xbox guide · PS hold = Vita home
 
-streaming-hold-back = Hold Back to open the quick menu
-streaming-ps-hold-hint = Hold for PS Home
+streaming-hold-back = Hold SELECT to open the quick menu
+streaming-ps-hold-hint = Release, then press PS again = Vita home · keep holding = Vita Quick Menu
 connecting-cancel = Press Circle to cancel
 token-starting-sign-in = Starting Microsoft sign-in...
 token-at-uri = at { $uri }
@@ -96,7 +96,7 @@ error-class-dns = Could not resolve the server address — check the Wi-Fi conne
 error-class-network = Network connection failed — check the Wi-Fi connection
 
 paused-reconnect = Reconnect stream
-stalled-banner = Stream stalled while idle — the console stopped sending video. Resume may recover it; otherwise reconnect.
+stalled-banner = Stream stalled while idle — the console stopped sending video. "Return to game" may recover it; otherwise choose "Reconnect stream".
 settings-locale = Language
 settings-game = This game
 settings-swap-shoulders-triggers = Swap bumpers and triggers
@@ -107,7 +107,7 @@ settings-rear-touch-sub = The rear touchpad's zones press L2/R2/L3/R3. Turn off 
 settings-front-touch-auxiliary-buttons = Front touch for L2/R2/L3/R3
 settings-front-touch-sub = The front screen's zones press L2/R2/L3/R3 instead of acting as a touch pointer for the game.
 settings-ps-button-capture = Capture PS button
-settings-ps-button-capture-sub = Tap = Xbox guide. Hold, release and press again = Vita home screen; keep holding = Quick Menu. Off = the PS button works as usual.
+settings-ps-button-capture-sub = Tap = Xbox guide. Hold, release and press again = Vita home screen; keep holding = Vita Quick Menu. Off = the PS button works as usual.
 settings-video-bitrate-cap = Bitrate cap: { $kbps } kbps
 settings-video-bitrate-nocap = Bitrate cap: none
 settings-bitrate = Upper limit for the video stream (Left/Right to change). Lower it if the picture breaks up on weak Wi-Fi; the screen is 960x544, so above ~5000 kbps gains little. Applies from the next stream.

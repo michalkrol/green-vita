@@ -13,7 +13,7 @@ menu-settings = 设置
 menu-logout = 退出 Microsoft
 
 settings-cloud = 云端
-settings-home = 家用主机
+settings-home = 我的主机
 settings-locale = 语言
 settings-game = 本游戏
 settings-swap-shoulders-triggers = 交换肩键和扳机
@@ -24,12 +24,12 @@ settings-home-host = 本地主机: { $host }
 action-back = 返回
 
 mode-select-cloud-subtitle = 通过 Xbox Cloud Gaming 畅玩
-mode-select-home-subtitle = 尚未实现 — 暂时请使用 xVita
+mode-select-home-subtitle = 通过局域网串流你的 Xbox 主机 — 远程游玩
 
 paused-resume = 返回游戏
 
-streaming-hold-back = 按住 Back 打开快捷菜单
-connecting-cancel = 按圆圈取消
+streaming-hold-back = 按住 SELECT 打开快捷菜单
+connecting-cancel = 按 ○ 键取消
 token-starting-sign-in = 正在启动 Microsoft 登录...
 token-at-uri = 在 { $uri }
 
@@ -89,14 +89,14 @@ error-class-dns = 无法解析服务器地址 — 请检查 Wi-Fi 连接
 error-class-network = 网络连接失败 — 请检查 Wi-Fi 连接
 
 paused-reconnect = 重新连接串流
-stalled-banner = 串流因闲置而中断 — 主机已停止发送画面。“继续”可能恢复；否则请重新连接。
+stalled-banner = 串流因闲置而中断 — 主机已停止发送画面。“返回游戏”可能恢复；否则请选择“重新连接串流”。
 paused-xbox-guide = Xbox 指南
 paused-latency-test = 延迟测试
 paused-exit-stream = 退出串流
 paused-quit-app = 退出应用（LiveArea）
-paused-hint-view = 长按 View = 菜单
-paused-hint-ps = 轻按 PS = 指南 · 长按 PS = Vita 菜单
-streaming-ps-hold-hint = 长按返回 PS 主页
+paused-hint-view = 按住 SELECT = 此菜单
+paused-hint-ps = 轻按 PS = Xbox 指南 · 按住 PS = Vita 主屏幕
+streaming-ps-hold-hint = 松开后再按 PS = Vita 主屏幕 · 继续按住 = Vita 快捷菜单
 net-cap-advice = 网络检测：{ $mbps } Mbps，RTT { $rtt } ms — 建议上限：{ $kbps } kbps
 net-cap-apply = 应用上限
 net-cap-dismiss = 关闭
@@ -105,7 +105,7 @@ settings-swap-shoulders-sub = L/R 作为 LT/RT，L2/R2 的触控区域作为 LB/
 settings-rear-touch-sub = 背面触控板的区域按下 L2/R2/L3/R3。如果握持背面，请关闭。
 settings-front-touch-sub = 屏幕区域按下 L2/R2/L3/R3，而不是作为游戏的触控指针。
 settings-ps-button-capture = 捕获 PS 键
-settings-ps-button-capture-sub = 轻按 = Xbox 指南。长按、松开再按一次 = Vita 主屏幕；继续按住 = 快捷菜单。关闭 = PS 键照常工作。
+settings-ps-button-capture-sub = 轻按 = Xbox 指南。长按、松开再按一次 = Vita 主屏幕；继续按住 = Vita 快捷菜单。关闭 = PS 键照常工作。
 settings-section-controls = 操作
 settings-section-video = 视频
 settings-video-bitrate-cap = 码率上限：{ $kbps } kbps
