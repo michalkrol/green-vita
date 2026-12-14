@@ -26,7 +26,6 @@ pub enum Command {
     SetStreamDebugMode(StreamDebugMode),
     SetVideoBitrateCap(u32),
     SetRepairWindow(crate::settings::RepairWindow),
-    SetDirectPresent(bool),
     SetLatencyTestMode(bool),
     SetPsButtonCapture(bool),
     SetRegionBypassIp(Option<String>),
@@ -44,7 +43,6 @@ enum SettingsRow {
     StreamDebug(StreamDebugMode),
     VideoBitrateCap(u32),
     RepairWindow(crate::settings::RepairWindow),
-    DirectPresent(bool),
     LatencyTest(bool),
     PsButtonCapture(bool),
     RegionBypass,
@@ -89,18 +87,18 @@ fn settings_rows(app: &App) -> Vec<SettingsRow> {
             .is_some_and(|profile| profile.front_touch_auxiliary_buttons);
         rows.push(SettingsRow::GameFrontTouchAuxiliary { title_id, enabled });
     }
-    // Global swap-shoulders toggle (for xHome, no title_id selected).
-    // Per-game GameSwap above applies when a specific title is selected.
+    // Must match the render order in `show`: Language, Game, Controls,
+    // Video, Diagnostics, Network, Back.
+    // Global swap-shoulders toggle (no title selected); with a title the
+    // per-game GameSwap above applies.
     if title_id.is_none() {
         rows.push(SettingsRow::SwapShouldersTriggers(app.settings.swap_shoulders_and_triggers));
     }
     rows.push(SettingsRow::PsButtonCapture(app.settings.ps_button_capture));
     rows.push(SettingsRow::VideoBitrateCap(app.settings.video_bitrate_kbps));
     rows.push(SettingsRow::RepairWindow(app.settings.repair_window));
-    rows.push(SettingsRow::DirectPresent(app.settings.direct_present));
     rows.push(SettingsRow::StreamDebug(app.settings.stream_debug_mode));
     rows.push(SettingsRow::LatencyTest(app.settings.latency_test_mode));
-    // 0.4.0 networking settings stay last (user request).
     if title_id.is_none() {
         rows.push(SettingsRow::RegionBypass);
         rows.push(SettingsRow::RegionBypassEnterIp);
@@ -140,6 +138,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
 
         smooth_scroll_area(ui, "settings_scroll", |ui| {
             ui.heading(egui::RichText::new(i18n.text("settings-locale")).color(theme.text_bright));
+            ui.add_space(4.0);
             ui.vertical(|ui| {
                 let toggle_label = format!(
                     "{}  {}",
@@ -170,11 +169,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
                         .game_profile(&title_id)
                         .is_some_and(|profile| profile.swap_shoulders_and_triggers);
 
-                    ui.add_space(14.0);
-                    ui.separator();
-                    ui.heading(
-                        egui::RichText::new(i18n.text("settings-game")).color(theme.text_bright),
-                    );
+                    section(ui, theme, i18n.text("settings-game"));
                     ui.colored_label(theme.text_bright, app.service.title_name_or_id(&title_id));
 
                     if checkbox_row(
@@ -192,6 +187,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
                         );
                     }
                     row_index += 1;
+                    note(ui, theme, i18n.text("settings-swap-shoulders-sub"));
 
                     let rear_touch_enabled = app
                         .settings
@@ -212,6 +208,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
                         );
                     }
                     row_index += 1;
+                    note(ui, theme, i18n.text("settings-rear-touch-sub"));
 
                     let front_touch_auxiliary_buttons = app
                         .settings
@@ -232,9 +229,13 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
                         );
                     }
                     row_index += 1;
+                    note(ui, theme, i18n.text("settings-front-touch-sub"));
                 }
 
-                // Global swap-shoulders toggle (all games, no title selected).
+                // ── Controls ──
+                section(ui, theme, i18n.text("settings-section-controls"));
+                // Global swap-shoulders toggle (all games, no title selected);
+                // with a title selected the per-game toggle above applies.
                 if title_id.is_none() {
                     let global_enabled = app.settings.swap_shoulders_and_triggers;
                     if checkbox_row(
@@ -246,33 +247,8 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
                         commands.push(Command::SetSwapShouldersTriggers(!global_enabled).into());
                     }
                     row_index += 1;
+                    note(ui, theme, i18n.text("settings-swap-shoulders-sub"));
                 }
-
-                ui.add_space(14.0);
-                ui.separator();
-                ui.colored_label(
-                    theme.text,
-                    host_text(
-                        &i18n,
-                        "settings-cloud-host",
-                        &app.service.api.config.cloud.host,
-                    ),
-                );
-                ui.colored_label(
-                    theme.text,
-                    host_text(
-                        &i18n,
-                        "settings-home-host",
-                        &app.service.api.config.home.host,
-                    ),
-                );
-
-                ui.add_space(14.0);
-                ui.separator();
-                ui.heading(
-                    egui::RichText::new(i18n.text("settings-instream-controls"))
-                        .color(theme.text_bright),
-                );
                 if checkbox_row(
                     ui,
                     selected_index == row_index,
@@ -284,9 +260,10 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
                     );
                 }
                 row_index += 1;
+                note(ui, theme, i18n.text("settings-ps-button-capture-sub"));
 
-                ui.add_space(14.0);
-                ui.separator();
+                // ── Video ──
+                section(ui, theme, i18n.text("settings-section-video"));
                 {
                     let mut args = FluentArgs::new();
                     let label = if app.settings.video_bitrate_kbps == 0 {
@@ -304,66 +281,41 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
                     }
                 }
                 row_index += 1;
-
-                ui.add_space(14.0);
-                ui.separator();
+                note(ui, theme, i18n.text("settings-bitrate"));
                 {
-                    let label = format!(
-                        "Repair window: {}",
-                        match app.settings.repair_window {
-                            crate::settings::RepairWindow::Off => "Off",
-                            crate::settings::RepairWindow::Auto => "Auto",
-                        }
-                    );
-                    if focus_row(ui, selected_index == row_index, &label) {
-                        let next = match app.settings.repair_window {
-                            crate::settings::RepairWindow::Off => {
-                                crate::settings::RepairWindow::Auto
-                            }
-                            crate::settings::RepairWindow::Auto => {
-                                crate::settings::RepairWindow::Off
-                            }
-                        };
-                        commands.push(Command::SetRepairWindow(next).into());
-                    }
-                }
-                row_index += 1;
-
-                ui.add_space(14.0);
-                ui.separator();
-                if checkbox_row(
-                    ui,
-                    selected_index == row_index,
-                    app.settings.direct_present,
-                    i18n.text("settings-direct-present"),
-                ) {
-                    commands
-                        .push(Command::SetDirectPresent(!app.settings.direct_present).into());
-                }
-                row_index += 1;
-
-                ui.add_space(14.0);
-                ui.separator();
-                {
-                    let label = format!(
-                        "Debug: {}",
-                        match app.settings.stream_debug_mode {
-                            StreamDebugMode::Off => "Off",
-                            StreamDebugMode::Minimal => "FPS+Bitrate",
-                            StreamDebugMode::Full => "Full",
-                        }
-                    );
+                    let label = i18n.text(match app.settings.repair_window {
+                        crate::settings::RepairWindow::Off => "settings-repair-window-off",
+                        crate::settings::RepairWindow::Auto => "settings-repair-window-auto",
+                    });
                     if focus_row(ui, selected_index == row_index, label) {
-                        let next = match app.settings.stream_debug_mode {
-                            StreamDebugMode::Off => StreamDebugMode::Minimal,
-                            StreamDebugMode::Minimal => StreamDebugMode::Full,
-                            StreamDebugMode::Full => StreamDebugMode::Off,
-                        };
-                        commands.push(Command::SetStreamDebugMode(next).into());
+                        commands.push(
+                            Command::SetRepairWindow(next_repair_window(app.settings.repair_window))
+                                .into(),
+                        );
                     }
                 }
                 row_index += 1;
+                note(ui, theme, i18n.text("settings-repair-window"));
 
+                // ── Diagnostics ──
+                section(ui, theme, i18n.text("settings-section-diagnostics"));
+                {
+                    let label = i18n.text(match app.settings.stream_debug_mode {
+                        StreamDebugMode::Off => "settings-debug-off",
+                        StreamDebugMode::Minimal => "settings-debug-minimal",
+                        StreamDebugMode::Full => "settings-debug-full",
+                    });
+                    if focus_row(ui, selected_index == row_index, label) {
+                        commands.push(
+                            Command::SetStreamDebugMode(next_debug_mode(
+                                app.settings.stream_debug_mode,
+                            ))
+                            .into(),
+                        );
+                    }
+                }
+                row_index += 1;
+                note(ui, theme, i18n.text("settings-debug-modes"));
                 if checkbox_row(
                     ui,
                     selected_index == row_index,
@@ -375,11 +327,11 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
                     );
                 }
                 row_index += 1;
+                note(ui, theme, i18n.text("settings-latency-test-sub"));
 
-                // 0.4.0 networking settings (last, per user request).
+                // ── Network (account-wide, not per game) ──
                 if title_id.is_none() {
-                    ui.add_space(14.0);
-                    ui.separator();
+                    section(ui, theme, i18n.text("settings-section-network"));
                     let label = match app.settings.active_region_bypass_ip().as_deref() {
                         Some(ip) => {
                             let mut args = FluentArgs::new();
@@ -404,15 +356,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
                         commands.push(Command::EnterRegionBypassIp.into());
                     }
                     row_index += 1;
-
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(i18n.text("settings-region-bypass-warning"))
-                                .size(14.0)
-                                .color(theme.text),
-                        )
-                        .wrap(),
-                    );
+                    note(ui, theme, i18n.text("settings-region-bypass-warning"));
                     if app.region_bypass_changed {
                         ui.add(
                             egui::Label::new(
@@ -427,41 +371,24 @@ pub(crate) fn show(ctx: &egui::Context, app: &App, commands: &mut Vec<AppCommand
                     }
                 }
 
-                // Descriptions (read-only, at the bottom).
-                ui.add_space(14.0);
-                ui.separator();
-                ui.heading(
-                    egui::RichText::new(i18n.text("settings-help")).color(theme.text_bright),
-                );
-                for key in [
-                    "settings-swap-shoulders-triggers",
-                    "settings-ps-button-capture-sub",
-                    "settings-bitrate",
-                    "settings-direct-present-sub",
-                    "settings-repair-window",
-                    "settings-debug-modes",
-                    "settings-latency-test",
-                ] {
-                    ui.colored_label(
-                        theme.text,
-                        egui::RichText::new(i18n.text(key)).size(14.0),
-                    );
-                    ui.add_space(6.0);
-                }
-
-                ui.add_space(14.0);
-                ui.separator();
-
-                // Build identity (non-interactive): version | short commit | build date.
+                // ── About (read-only) ──
+                section(ui, theme, i18n.text("settings-section-about"));
                 let version_text = format!(
                     "v{}  |  {}  |  {}",
                     APP_VERSION,
                     &GIT_COMMIT[..8.min(GIT_COMMIT.len())],
                     BUILD_TIMESTAMP
                 );
-                ui.add_sized(
-                    egui::vec2(ui.available_width(), 28.0),
-                    egui::Label::new(egui::RichText::new(version_text).size(14.0)),
+                note(ui, theme, version_text);
+                note(
+                    ui,
+                    theme,
+                    host_text(&i18n, "settings-cloud-host", &app.service.api.config.cloud.host),
+                );
+                note(
+                    ui,
+                    theme,
+                    host_text(&i18n, "settings-home-host", &app.service.api.config.home.host),
                 );
 
                 ui.add_space(14.0);
@@ -583,6 +510,42 @@ fn next_bitrate_preset(current: u32) -> u32 {
     }
 }
 
+fn prev_bitrate_preset(current: u32) -> u32 {
+    match BITRATE_PRESETS_KBPS.iter().position(|&p| p == current) {
+        Some(0) | None => BITRATE_PRESETS_KBPS[BITRATE_PRESETS_KBPS.len() - 1],
+        Some(index) => BITRATE_PRESETS_KBPS[index - 1],
+    }
+}
+
+fn next_repair_window(policy: crate::settings::RepairWindow) -> crate::settings::RepairWindow {
+    match policy {
+        crate::settings::RepairWindow::Off => crate::settings::RepairWindow::Auto,
+        crate::settings::RepairWindow::Auto => crate::settings::RepairWindow::Off,
+    }
+}
+
+fn next_debug_mode(mode: StreamDebugMode) -> StreamDebugMode {
+    match mode {
+        StreamDebugMode::Off => StreamDebugMode::Minimal,
+        StreamDebugMode::Minimal => StreamDebugMode::Full,
+        StreamDebugMode::Full => StreamDebugMode::Off,
+    }
+}
+
+/// A category heading with the spacing and rule above it.
+fn section(ui: &mut egui::Ui, theme: Theme, title: String) {
+    ui.add_space(14.0);
+    ui.separator();
+    ui.heading(egui::RichText::new(title).color(theme.text_bright));
+    ui.add_space(4.0);
+}
+
+/// The small explanatory text under a setting.
+fn note(ui: &mut egui::Ui, theme: Theme, text: String) {
+    ui.add(egui::Label::new(egui::RichText::new(text).size(14.0).color(theme.text)).wrap());
+    ui.add_space(8.0);
+}
+
 impl App {
     pub(crate) fn handle_settings_input(&mut self, command: InputCommand) -> Result<()> {
         let rows = settings_rows(self);
@@ -597,7 +560,21 @@ impl App {
                     *selected = move_next(*selected, rows.len());
                 }
             }
-            InputCommand::MoveLeft | InputCommand::MoveRight => {}
+            // Left/Right step the bitrate ladder down/up (Confirm cycles up).
+            InputCommand::MoveLeft | InputCommand::MoveRight => {
+                let selected = match &self.state {
+                    AppState::Settings { selected, .. } => *selected,
+                    _ => return Ok(()),
+                };
+                if let Some(SettingsRow::VideoBitrateCap(current)) = rows.get(selected) {
+                    let next = if command == InputCommand::MoveLeft {
+                        prev_bitrate_preset(*current)
+                    } else {
+                        next_bitrate_preset(*current)
+                    };
+                    self.handle_settings_command(Command::SetVideoBitrateCap(next))?;
+                }
+            }
             InputCommand::Confirm => self.confirm_settings_row(&rows)?,
             InputCommand::Back => self.leave_settings(),
         }
@@ -644,7 +621,9 @@ impl App {
                 });
             }
             SettingsRow::StreamDebug(mode) => {
-                return self.handle_settings_command(Command::SetStreamDebugMode(*mode));
+                return self.handle_settings_command(Command::SetStreamDebugMode(next_debug_mode(
+                    *mode,
+                )));
             }
             SettingsRow::LatencyTest(enabled) => {
                 return self.handle_settings_command(Command::SetLatencyTestMode(!enabled));
@@ -662,18 +641,8 @@ impl App {
                 ));
             }
             SettingsRow::RepairWindow(policy) => {
-                let next = match policy {
-                    crate::settings::RepairWindow::Off => {
-                        crate::settings::RepairWindow::Auto
-                    }
-                    crate::settings::RepairWindow::Auto => {
-                        crate::settings::RepairWindow::Off
-                    }
-                };
-                return self.handle_settings_command(Command::SetRepairWindow(next));
-            }
-            SettingsRow::DirectPresent(enabled) => {
-                return self.handle_settings_command(Command::SetDirectPresent(!enabled));
+                return self
+                    .handle_settings_command(Command::SetRepairWindow(next_repair_window(*policy)));
             }
             SettingsRow::PsButtonCapture(enabled) => {
                 return self.handle_settings_command(Command::SetPsButtonCapture(!enabled));
@@ -798,12 +767,6 @@ impl App {
                 // Live: the assembler reads this per damage event.
                 crate::pipeline::media::assembler::REPAIR_WINDOW_POLICY
                     .store(policy.preset(), std::sync::atomic::Ordering::Relaxed);
-            }
-            Command::SetDirectPresent(enabled) => {
-                self.settings.direct_present = enabled;
-                self.settings.save();
-                // Applies at the next stream start (connection.rs stores
-                // DIRECT_MODE per session).
             }
             Command::SetPsButtonCapture(enabled) => {
                 self.settings.ps_button_capture = enabled;

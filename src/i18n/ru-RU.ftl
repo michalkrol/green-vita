@@ -21,8 +21,6 @@ settings-front-touch-auxiliary-buttons = Использовать передни
 settings-rear-touch-enabled = Включить управление с задней сенсорной панели
 settings-cloud-host = Облачный хост: { $host }
 settings-home-host = Домашний хост: { $host }
-settings-stream-debug-info = Показывать отладочную информацию трансляции
-settings-unlock-video-fps = Разблокировать видео до 60 FPS
 action-back = Назад
 
 mode-select-cloud-subtitle = Игры через Xbox Cloud Gaming

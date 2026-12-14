@@ -21,8 +21,6 @@ settings-front-touch-auxiliary-buttons = Front-Touch für L2/R2/L3/R3 statt Maus
 settings-rear-touch-enabled = Steuerung über Rückseiten-Touch aktivieren
 settings-cloud-host = Cloud-Host: { $host }
 settings-home-host = Heim-Host: { $host }
-settings-stream-debug-info = Streaming-Debuginfos anzeigen
-settings-unlock-video-fps = Video mit 60 FPS freischalten
 action-back = Zurück
 
 mode-select-cloud-subtitle = Spiele über Xbox Cloud Gaming

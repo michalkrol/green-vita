@@ -21,8 +21,6 @@ settings-front-touch-auxiliary-buttons = Usar toque frontal para L2/R2/L3/R3 em 
 settings-rear-touch-enabled = Ativar controlos do painel traseiro
 settings-cloud-host = Anfitrião da nuvem: { $host }
 settings-home-host = Anfitrião local: { $host }
-settings-stream-debug-info = Mostrar informações de depuração do streaming
-settings-unlock-video-fps = Desbloquear vídeo a 60 FPS
 action-back = Voltar
 
 mode-select-cloud-subtitle = Jogos via Xbox Cloud Gaming

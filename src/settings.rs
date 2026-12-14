@@ -208,11 +208,12 @@ pub struct Settings {
     /// pacing gap (catch-up); 0 = 6 AUs, catch-up only after a 500 ms
     /// standing backlog (default, the 0.5.27 behaviour). Next stream start.
     pub burst_queue: u8,
-    /// 2b: direct present (own CDRAM buffers + SetFrameBuf IMMEDIATE). Default
-    /// on. Turn OFF to use the SDL path so the debug HUD / latency square are
-    /// visible -- that adds one frame of display latency. (The old
-    /// `video_h264_profile` / `color_profile` keys are ignored since
-    /// 2026-12-14: Main/High is negotiated automatically, output is RGBA8888.)
+    /// Hidden since 2026-12-14 (no settings row): direct present (own CDRAM
+    /// buffers + SetFrameBuf IMMEDIATE), default on. Choosing a debug overlay
+    /// turns it off for that stream (connection.rs), since the overlay needs
+    /// the SDL path (+1 frame). (The old `video_h264_profile` /
+    /// `color_profile` keys are ignored since 2026-12-14: the offer is
+    /// High/Main, output is RGBA8888.)
     pub direct_present: bool,
     /// Swap L1/L2 with R1/R2 (shoulders and triggers) for every title, not just
     /// titles with the per-game toggle enabled.

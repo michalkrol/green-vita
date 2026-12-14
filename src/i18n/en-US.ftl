@@ -14,34 +14,12 @@ menu-logout = Log out of Microsoft
 
 settings-cloud = Cloud
 settings-home = Home
-settings-locale = Locale
-settings-game = Game settings
-settings-swap-shoulders-triggers = Swap L1/L2 and R1/R2
-settings-swap-shoulders-global = Swap L1/L2 and R1/R2 (all games)
-settings-front-touch-auxiliary-buttons = Use front touch for L2/R2/L3/R3 instead of mouse
-settings-rear-touch-enabled = Enable rear touch controls
 settings-cloud-host = Cloud host: { $host }
 settings-home-host = Home host: { $host }
 settings-region-bypass-off = Bypass region restriction: Off
 settings-region-bypass-ip = Bypass region restriction: { $ip }
 settings-region-bypass-enter-ip = Enter bypass IP...
-settings-region-bypass-warning = Use this at your own risk: Xbox is told you are in another country, which carries the same risks as using a VPN for xCloud, including breaking Microsoft's terms of use.
 settings-region-bypass-pending = Changed: signs in again when you leave Settings (not during a stream).
-settings-stream-debug-info = Show streaming debug info
-settings-latency-test = Latency test (blinking square + stopwatch)
-settings-video-bitrate-cap = Bitrate cap: { $kbps } kbps
-settings-video-bitrate-nocap = Bitrate cap: none (unlimited)
-settings-periodic-keyframe = Periodic keyframe (clear artifacts)
-settings-direct-present = Low-latency display (turn off to show the debug HUD)
-settings-direct-present-sub = Low-latency display decodes straight into the screen buffer. Turn it off to see the debug HUD; that adds one frame (~17 ms) of latency.
-settings-debug-modes = Debug view: Off / FPS+Bitrate / Full (top-right overlay; forces the UI pass).
-settings-latency-test = Latency test: blinking square + stopwatch; forces the UI pass (~1 ms).
-settings-help = Settings explained
-settings-bitrate = Video bitrate cap: 2500 / 5000 / unlimited. Higher = cleaner on a good link, more loss on a weak one.
-settings-repair-window = Repair window: Auto (default) holds a damaged frame just long enough for its retransmission on your network (no hold when it can't arrive in time); Off = never hold.
-settings-instream-controls = In-stream controls
-settings-ps-button-capture = Capture PS button
-settings-ps-button-capture-sub = Tap = Xbox guide · Hold = Vita menu (experimental)
 action-back = Back
 
 mode-select-cloud-subtitle = Stream Xbox Cloud Gaming titles
@@ -126,3 +104,32 @@ error-class-network = Network connection failed — check the Wi-Fi connection
 
 paused-reconnect = Reconnect stream
 stalled-banner = Stream stalled while idle — the console stopped sending video. Resume may recover it; otherwise reconnect.
+settings-locale = Language
+settings-game = This game
+settings-swap-shoulders-triggers = Swap bumpers and triggers
+settings-swap-shoulders-global = Swap bumpers and triggers (all games)
+settings-swap-shoulders-sub = L/R act as LT/RT, and the touch zones for L2/R2 act as LB/RB.
+settings-rear-touch-enabled = Rear touch for L2/R2/L3/R3
+settings-rear-touch-sub = The rear touchpad's zones press L2/R2/L3/R3. Turn off if you grip the back.
+settings-front-touch-auxiliary-buttons = Front touch for L2/R2/L3/R3
+settings-front-touch-sub = The front screen's zones press L2/R2/L3/R3 instead of acting as a touch pointer for the game.
+settings-ps-button-capture = Capture PS button
+settings-ps-button-capture-sub = Tap = Xbox button. Hold = in-stream menu. Off = the PS button returns to the Vita home screen.
+settings-video-bitrate-cap = Bitrate cap: { $kbps } kbps
+settings-video-bitrate-nocap = Bitrate cap: none
+settings-bitrate = Upper limit for the video stream (Left/Right to change). Lower it if the picture breaks up on weak Wi-Fi; the screen is 960x544, so above ~5000 kbps gains little. Applies from the next stream.
+settings-repair-window-auto = Loss repair: Auto
+settings-repair-window-off = Loss repair: Off
+settings-repair-window = Auto briefly holds a damaged frame (up to ~45 ms) while the lost packets are resent, but only if resends arrive in time on your connection. Off shows damage immediately and waits for a new keyframe.
+settings-debug-off = Debug overlay: Off
+settings-debug-minimal = Debug overlay: FPS + bitrate
+settings-debug-full = Debug overlay: Full
+settings-debug-modes = Live stream statistics over the picture. While an overlay is on, the stream uses the standard display path (about one frame, ~17 ms, more latency); applies from the next stream.
+settings-latency-test = Latency test
+settings-latency-test-sub = Shows a blinking square and a stopwatch to film the Vita next to the TV and measure delay.
+settings-region-bypass-warning = At your own risk: Xbox is told you are in another country. The same risks as using a VPN for xCloud apply, including breaking Microsoft's terms of use.
+settings-section-controls = Controls
+settings-section-video = Video
+settings-section-diagnostics = Diagnostics
+settings-section-network = Network
+settings-section-about = About

@@ -139,9 +139,13 @@ impl App {
             "stream kind {:?}",
             target.kind
         ));
-        // 2b: direct present on/off (settings). Off = SDL path, HUD visible.
+        // 2b: direct present (hidden setting, default on). The debug overlay
+        // needs the SDL path, so choosing an overlay switches it off for the
+        // stream (+1 frame) -- one switch for the user instead of two.
+        let direct = self.settings.direct_present
+            && self.settings.stream_debug_mode == crate::settings::StreamDebugMode::Off;
         crate::shell::direct_present::DIRECT_MODE
-            .store(self.settings.direct_present, std::sync::atomic::Ordering::Relaxed);
+            .store(direct, std::sync::atomic::Ordering::Relaxed);
         let api = self.service.api.clone();
         let kind = target.kind;
         let target_id = target.target_id.clone();
