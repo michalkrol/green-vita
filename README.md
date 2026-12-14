@@ -104,7 +104,7 @@ fix it in `settings.invalid.json` and copy it back.
 During a stream a HUD line shows fps, decode/drop counters and handshake
 state (see [docs/HUD-REFERENCE.md](docs/HUD-REFERENCE.md)). Each session
 appends one row/second to `ux0:data/xcloud-rust/metrics.csv`
-(102 columns — [docs/METRICS-CSV-REFERENCE.md](docs/METRICS-CSV-REFERENCE.md)).
+(93 columns — [docs/METRICS-CSV-REFERENCE.md](docs/METRICS-CSV-REFERENCE.md)).
 Streaming design notes: [docs/DESIGN-NOTES.md](docs/DESIGN-NOTES.md).
 
 

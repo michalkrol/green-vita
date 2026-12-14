@@ -49,8 +49,6 @@
 | 41 | `waiting_keyframe` | `i64` (count) | Number of frames waiting for a keyframe this second. | Non-zero = decoder starving for IDR; quality degradation. |
 | 42 | `drops` | `i64` (count) | Frame drops this second (decoder- or queue-related). | Non-zero = frames being dropped; artefact risk. |
 | 43 | `decode_errors` | `i64` (count) | Decode errors this second (H.264 parsing failures). | Non-zero = corrupted bitstream or parser bug. |
-| 44 | `vt_exit_count` | `i64` (count) | Vita video track exit count this second. | Non-zero = video track exited unexpectedly. |
-| 45 | `vt_max_0`..`vt_max_5` | `i64` (count each) | Per-segment max values for Vita video track segments 0-5. | High individual values = segment-specific issues. |
 | 46 | `q_us` | `i64` µs (signed) | decode queue depth estimate (microseconds of pending AUs). | Positive values = queue backing up; negative = unusual. |
 | 47 | `q_us_max` | `i64` µs (unsigned peak) | Maximum q_us observed this session. | High max = prolonged queue accumulation. |
 | 48 | `q_slope_mpm` | `i64` µs/min (signed) | Queue depth slope per minute. Positive = accumulating backlog. | Positive slope = queue growing over time (accumulation risk). |
@@ -123,3 +121,5 @@ Columns 101–106 are observe-only probes: they change no streaming behaviour. `
 | 104 | `rtc_cpu_us` | `i64` µs | Time the RTC thread spent inside the WebRTC read path (`peer.handle_read`: SRTP decrypt, RTP demux) during the second. | A large share of 1 000 000 µs = the RTC thread is CPU-bound. |
 | 105 | `idr_bytes` | `i64` bytes | Bytes of IDR (keyframe) access units submitted in the second. Divide by `video_bandwidth_kbps * 125` for the keyframe share of the stream. | A high share = bitrate spent on keyframes instead of picture. |
 | 106 | `kf_req` | `i64` (count) | Keyframe requests actually sent in the second (after the cooldown gate). Compare with `au_idr_submitted`. | IDRs per request well above 1 = the console answers one request with several keyframes. |
+
+> 2026-12-14: `vt_exit_count`, `vt_max_0..5`, `sr_anc_ntp` and `sr_anc_rtp` were removed (always 0: never written / SRTCP-encrypted). Column numbers above are historical; the CSV is read by name, and the authoritative list is `columns()` in `src/streaming/video/metrics_log.rs` (93 columns).

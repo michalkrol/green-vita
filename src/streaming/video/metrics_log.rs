@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 
 
 /// Extra per-tick values that live on the video receiver rather than in METRICS.
+#[derive(Default)]
 pub(crate) struct RowExtras {
     pub(crate) src_fps: u64,
     pub(crate) enc_width: u32,
@@ -23,8 +24,6 @@ pub(crate) struct RowExtras {
 }
 
 const MAX_ROWS: usize = 20_000;
-/// CSV header for per-session metrics log. Updated in sync with the cols array in write_row.
-const HEADER: &str = "t_s,rtp_assembly_sum_us,rtp_assembly_count,rtp_assembly_max_us,decode_us,pipeline_age_us,decoded,skipped,presented,replaced,queue_full,resyncs,resets,hw_buffered,pipeline_age_max_us,stream_lag_us,stream_lag_max_us,rtp_gaps,rtp_invalid,twcc_sent,rtp_ext_any,video_bandwidth_kbps,display_pickup_us,display_pickup_max_us,stream_slip_us,stream_slip_max_us,audio_queue_ms,src_fps,enc_width,enc_height,waiting_keyframe,drops,decode_errors,vt_exit_count,vt_max_0,vt_max_1,vt_max_2,vt_max_3,vt_max_4,vt_max_5,q_us,q_us_max,q_slope_mpm,sh_hold_saved,au_submitted,au_no_startcode,au_idr_submitted,late_after_resolve,dam_markerless,dam_first_slice,dam_holes,rtp_ext_twcc,rtcp_rtpfb_any,rtcp_sr_count,rtcp_sr_raw,rtcp_nack_sent,rtx_packets_received,rtx_crate_seen,capture_to_arrival_us,capture_to_arrival_max_us,twcc_delay_med_us,twcc_delay_max_us,sr_anc_ntp,sr_anc_rtp,sr_anc_lus,sr_anc_wall,grace_held,grace_filled,grace_expired,probe_rtt_ms_x10,probe_dl_mbps_x10,probe_suggest_kbps,jb_boost,jb_depth,jb_absorbed,pli_idr_ms_last,pli_idr_ms_max,ui_loop_us,ui_work_us,rx_drain_max,rtc_cpu_us,idr_bytes,kf_req,clk_arm_mhz,clk_bus_mhz,rcvbuf_def_bytes,rx_gap_max_us,au_scratch,input_sent,probe_ms,dec_lag,dec_drains,dec_call_max_us,dec_lock_max_us,dec_loop_max_us,rtx_lat_n,rtx_lat_late,rtx_lat_max_us,au_superseded,overflow_freezes,kf_urgent,repair_budget_us";
 
 /// RAM-buffered CSV log for a streaming session.
 /// Rows are accumulated at 1 Hz from status() and flushed once at session end.
@@ -57,117 +56,7 @@ impl MetricsCsvLog {
             return false;
         }
         let t_s = self.started_at.elapsed().as_secs();
-        // Fixed-size array so the column count is compiler-enforced and can never
-        // drift out of sync with HEADER. Order MUST match HEADER below.
-        let cols: [i64; 102] = [
-            t_s as i64,
-            snapshot.rtp_assembly_sum_us as i64,
-            snapshot.rtp_assembly_count as i64,
-            snapshot.rtp_assembly_max_us as i64,
-            snapshot.decode_us as i64,
-            snapshot.pipeline_age_us as i64,
-            snapshot.decoded as i64,
-            snapshot.skipped as i64,
-            snapshot.presented as i64,
-            snapshot.replaced as i64,
-            snapshot.queue_full as i64,
-            snapshot.resyncs as i64,
-            snapshot.resets as i64,
-            snapshot.hw_buffered as i64,
-            snapshot.pipeline_age_max_us as i64,
-            snapshot.stream_lag_us as i64,
-            snapshot.stream_lag_max_us as i64,
-            snapshot.rtp_gaps as i64,
-            snapshot.rtp_invalid as i64,
-            snapshot.twcc_sent as i64,
-            snapshot.rtp_ext_any as i64,
-            snapshot.video_bandwidth_kbps as i64,
-            snapshot.display_pickup_us as i64,
-            snapshot.display_pickup_max_us as i64,
-            snapshot.stream_slip_us as i64,
-            snapshot.stream_slip_max_us as i64,
-            snapshot.audio_queue_ms as i64,
-            extras.src_fps as i64,
-            u64::from(extras.enc_width) as i64,
-            u64::from(extras.enc_height) as i64,
-            u64::from(extras.waiting_keyframe) as i64,
-            extras.drops as i64,
-            extras.decode_errors as i64,
-            snapshot.vt_exit_count as i64,
-            snapshot.vt_max_0 as i64,
-            snapshot.vt_max_1 as i64,
-            snapshot.vt_max_2 as i64,
-            snapshot.vt_max_3 as i64,
-            snapshot.vt_max_4 as i64,
-            snapshot.vt_max_5 as i64,
-            snapshot.q_us as i64,
-            snapshot.q_us_max as i64,
-            snapshot.q_slope_mpm as i64,
-            snapshot.sh_hold_saved as i64,
-            snapshot.au_submitted as i64,
-            snapshot.au_no_startcode as i64,
-            snapshot.au_idr_submitted as i64,
-            snapshot.late_after_resolve as i64,
-            snapshot.dam_markerless as i64,
-            snapshot.dam_first_slice as i64,
-            snapshot.dam_holes as i64,
-            snapshot.rtp_ext_twcc as i64,
-            snapshot.rtcp_rtpfb_any as i64,
-            snapshot.rtcp_sr_count as i64,
-            snapshot.rtcp_sr_raw as i64,
-            snapshot.rtcp_nack_sent as i64,
-            snapshot.rtx_packets_received as i64,
-            snapshot.rtx_crate_seen as i64,
-            snapshot.capture_to_arrival_us as i64,
-            snapshot.capture_to_arrival_max_us as i64,
-            snapshot.twcc_delay_med_us as i64,
-            snapshot.twcc_delay_max_us as i64,
-            0, // sr_anchor_ntp: SRTCP-encrypted, unreadable,
-            0, // sr_anchor_rtp_ts: SRTCP-encrypted, unreadable,
-            snapshot.sr_anchor_local_us as i64,
-            snapshot.sr_anchor_local_wall_us as i64,
-            snapshot.grace_held as i64,
-            snapshot.grace_filled as i64,
-            snapshot.grace_expired as i64,
-            snapshot.probe_rtt_ms_x10 as i64,
-            snapshot.probe_dl_mbps_x10 as i64,
-            snapshot.probe_suggest_kbps as i64,
-            snapshot.jb_boost as i64,
-            snapshot.jb_depth as i64,
-            snapshot.jb_absorbed as i64,
-            snapshot.pli_idr_ms_last as i64,
-            snapshot.pli_idr_ms_max as i64,
-            snapshot.ui_loop_us as i64,
-            snapshot.ui_work_us as i64,
-            snapshot.rx_drain_max as i64,
-            snapshot.rtc_cpu_us as i64,
-            snapshot.idr_bytes as i64,
-            snapshot.kf_req as i64,
-            snapshot.clk_arm_mhz as i64,
-            snapshot.clk_bus_mhz as i64,
-            snapshot.rcvbuf_def_bytes as i64,
-            snapshot.rx_gap_max_us as i64,
-            snapshot.au_scratch as i64,
-            snapshot.input_sent as i64,
-            snapshot.probe_ms as i64,
-            snapshot.dec_lag,
-            snapshot.dec_drains as i64,
-            snapshot.dec_call_max_us as i64,
-            snapshot.dec_lock_max_us as i64,
-            snapshot.dec_loop_max_us as i64,
-            snapshot.rtx_lat_n as i64,
-            snapshot.rtx_lat_late as i64,
-            snapshot.rtx_lat_max_us as i64,
-            snapshot.au_superseded as i64,
-            snapshot.overflow_freezes as i64,
-            snapshot.kf_urgent as i64,
-            snapshot.repair_budget_us as i64,
-        ];
-        let row = cols
-            .iter()
-            .map(|value| value.to_string())
-            .collect::<Vec<_>>()
-            .join(",");
+        let row = row(t_s, snapshot, extras);
         buffer.push(row);
         true
     }
@@ -192,7 +81,7 @@ impl MetricsCsvLog {
             .iter()
             .map(|row| format!("{row}\n"))
             .collect();
-        let content = format!("{HEADER}\n{rows_content}{footer}\n");
+        let content = format!("{}\n{rows_content}{footer}\n", header());
         // Try writing the full content; on failure, fallback to OpenOptions then eprintln
         match std::fs::write(path, &content) {
             Ok(()) => {
@@ -207,7 +96,7 @@ impl MetricsCsvLog {
                     .truncate(true)
                     .open(path)
                 {
-                    let _ = writeln!(file, "{HEADER}");
+                    let _ = writeln!(file, "{}", header());
                     for row in buffer.iter() {
                         let _ = writeln!(file, "{row}");
                     }
@@ -222,341 +111,157 @@ impl MetricsCsvLog {
     }
 }
 
-// Private helper: build a CSV row string from a MetricsSnapshot (mirrors write_row logic).
-fn csv_row_from_snapshot(snapshot: &MetricsSnapshot) -> String {
-    // Same 55-element layout as the cols array in write_row, using i64 values.
-    let cols: [i64; 102] = [
-        0 as i64,                                                    // t_s
-        snapshot.rtp_assembly_sum_us as i64,
-        snapshot.rtp_assembly_count as i64,
-        snapshot.rtp_assembly_max_us as i64,
-        snapshot.decode_us as i64,
-        snapshot.pipeline_age_us as i64,
-        snapshot.decoded as i64,
-        snapshot.skipped as i64,
-        snapshot.presented as i64,
-        snapshot.replaced as i64,
-        snapshot.queue_full as i64,
-        snapshot.resyncs as i64,
-        snapshot.resets as i64,
-        snapshot.hw_buffered as i64,
-        snapshot.pipeline_age_max_us as i64,
-        snapshot.stream_lag_us as i64,
-        snapshot.stream_lag_max_us as i64,
-        snapshot.rtp_gaps as i64,
-        snapshot.rtp_invalid as i64,
-        snapshot.twcc_sent as i64,
-        snapshot.rtp_ext_any as i64,
-        snapshot.video_bandwidth_kbps as i64,
-            snapshot.display_pickup_us as i64,
-            snapshot.display_pickup_max_us as i64,
-            snapshot.stream_slip_us,
-        snapshot.stream_slip_max_us as i64,
-        snapshot.audio_queue_ms as i64,
-        0 as i64,                                                    // src_fps
-        0 as i64,                                                    // enc_width
-        0 as i64,                                                    // enc_height
-        0 as i64,                                                    // waiting_keyframe
-        0 as i64,                                                    // drops
-        0 as i64,                      // decode_errors
-        0 as i64,                                                    // vt_exit_count
-        0 as i64,                                                    // vt_max_0
-        0 as i64,                                                    // vt_max_1
-        0 as i64,                                                    // vt_max_2
-        0 as i64,                                                    // vt_max_3
-        0 as i64,                                                    // vt_max_4
-        0 as i64,                                                    // vt_max_5
-        snapshot.q_us,
-        snapshot.q_us_max as i64,
-        snapshot.q_slope_mpm,
-        snapshot.sh_hold_saved as i64,
-        snapshot.au_submitted as i64,
-        snapshot.au_no_startcode as i64,
-        snapshot.au_idr_submitted as i64,
-        snapshot.late_after_resolve as i64,
-        snapshot.dam_markerless as i64,
-        snapshot.dam_first_slice as i64,
-        snapshot.dam_holes as i64,
-        snapshot.rtp_ext_twcc as i64,
-        snapshot.rtcp_rtpfb_any as i64,
-        snapshot.rtcp_sr_count as i64,
-        snapshot.rtcp_sr_raw as i64,
-        snapshot.rtcp_nack_sent as i64,
-        snapshot.rtx_packets_received as i64,
-        snapshot.rtx_crate_seen as i64,
-        snapshot.capture_to_arrival_us as i64,
-        snapshot.capture_to_arrival_max_us as i64,
-        snapshot.twcc_delay_med_us as i64,
-        snapshot.twcc_delay_max_us as i64,
-        0, // sr_anchor_ntp: SRTCP-encrypted, unreadable,
-        0, // sr_anchor_rtp_ts: SRTCP-encrypted, unreadable,
-        snapshot.sr_anchor_local_us as i64,
-        snapshot.sr_anchor_local_wall_us as i64,
-        snapshot.grace_held as i64,
-        snapshot.grace_filled as i64,
-        snapshot.grace_expired as i64,
-        snapshot.probe_rtt_ms_x10 as i64,
-        snapshot.probe_dl_mbps_x10 as i64,
-        snapshot.probe_suggest_kbps as i64,
-        snapshot.jb_boost as i64,
-        snapshot.jb_depth as i64,
-        snapshot.jb_absorbed as i64,
-        snapshot.pli_idr_ms_last as i64,
-        snapshot.pli_idr_ms_max as i64,
-        snapshot.ui_loop_us as i64,
-        snapshot.ui_work_us as i64,
-        snapshot.rx_drain_max as i64,
-        snapshot.rtc_cpu_us as i64,
-        snapshot.idr_bytes as i64,
-        snapshot.kf_req as i64,
-        snapshot.clk_arm_mhz as i64,
-        snapshot.clk_bus_mhz as i64,
-        snapshot.rcvbuf_def_bytes as i64,
-        snapshot.rx_gap_max_us as i64,
-        snapshot.au_scratch as i64,
-        snapshot.input_sent as i64,
-        snapshot.probe_ms as i64,
-        snapshot.dec_lag,
-        snapshot.dec_drains as i64,
-        snapshot.dec_call_max_us as i64,
-        snapshot.dec_lock_max_us as i64,
-        snapshot.dec_loop_max_us as i64,
-        snapshot.rtx_lat_n as i64,
-        snapshot.rtx_lat_late as i64,
-        snapshot.rtx_lat_max_us as i64,
-        snapshot.au_superseded as i64,
-        snapshot.overflow_freezes as i64,
-        snapshot.kf_urgent as i64,
-        snapshot.repair_budget_us as i64,
-    ];
-    cols.iter().map(|value| value.to_string()).collect::<Vec<_>>().join(",")
+/// Number of CSV columns.
+pub(crate) const COLUMNS: usize = 93;
+
+/// The CSV columns of one row, name next to value: the header, the row
+/// writer and the tests all come from this one list, so names and values
+/// cannot drift apart. Add a metric's column here (scripts read by name).
+fn columns(t_s: u64, s: &MetricsSnapshot, x: &RowExtras) -> [(&'static str, i64); COLUMNS] {
+    [
+        ("t_s", t_s as i64),
+        ("rtp_assembly_sum_us", s.rtp_assembly_sum_us as i64),
+        ("rtp_assembly_count", s.rtp_assembly_count as i64),
+        ("rtp_assembly_max_us", s.rtp_assembly_max_us as i64),
+        ("decode_us", s.decode_us as i64),
+        ("pipeline_age_us", s.pipeline_age_us as i64),
+        ("decoded", s.decoded as i64),
+        ("skipped", s.skipped as i64),
+        ("presented", s.presented as i64),
+        ("replaced", s.replaced as i64),
+        ("queue_full", s.queue_full as i64),
+        ("resyncs", s.resyncs as i64),
+        ("resets", s.resets as i64),
+        ("hw_buffered", s.hw_buffered as i64),
+        ("pipeline_age_max_us", s.pipeline_age_max_us as i64),
+        ("stream_lag_us", s.stream_lag_us as i64),
+        ("stream_lag_max_us", s.stream_lag_max_us as i64),
+        ("rtp_gaps", s.rtp_gaps as i64),
+        ("rtp_invalid", s.rtp_invalid as i64),
+        ("twcc_sent", s.twcc_sent as i64),
+        ("rtp_ext_any", s.rtp_ext_any as i64),
+        ("video_bandwidth_kbps", s.video_bandwidth_kbps as i64),
+        ("display_pickup_us", s.display_pickup_us as i64),
+        ("display_pickup_max_us", s.display_pickup_max_us as i64),
+        ("stream_slip_us", s.stream_slip_us as i64),
+        ("stream_slip_max_us", s.stream_slip_max_us as i64),
+        ("audio_queue_ms", s.audio_queue_ms as i64),
+        ("src_fps", x.src_fps as i64),
+        ("enc_width", u64::from(x.enc_width) as i64),
+        ("enc_height", u64::from(x.enc_height) as i64),
+        ("waiting_keyframe", u64::from(x.waiting_keyframe) as i64),
+        ("drops", x.drops as i64),
+        ("decode_errors", x.decode_errors as i64),
+        ("q_us", s.q_us as i64),
+        ("q_us_max", s.q_us_max as i64),
+        ("q_slope_mpm", s.q_slope_mpm as i64),
+        ("sh_hold_saved", s.sh_hold_saved as i64),
+        ("au_submitted", s.au_submitted as i64),
+        ("au_no_startcode", s.au_no_startcode as i64),
+        ("au_idr_submitted", s.au_idr_submitted as i64),
+        ("late_after_resolve", s.late_after_resolve as i64),
+        ("dam_markerless", s.dam_markerless as i64),
+        ("dam_first_slice", s.dam_first_slice as i64),
+        ("dam_holes", s.dam_holes as i64),
+        ("rtp_ext_twcc", s.rtp_ext_twcc as i64),
+        ("rtcp_rtpfb_any", s.rtcp_rtpfb_any as i64),
+        ("rtcp_sr_count", s.rtcp_sr_count as i64),
+        ("rtcp_sr_raw", s.rtcp_sr_raw as i64),
+        ("rtcp_nack_sent", s.rtcp_nack_sent as i64),
+        ("rtx_packets_received", s.rtx_packets_received as i64),
+        ("rtx_crate_seen", s.rtx_crate_seen as i64),
+        ("capture_to_arrival_us", s.capture_to_arrival_us as i64),
+        ("capture_to_arrival_max_us", s.capture_to_arrival_max_us as i64),
+        ("twcc_delay_med_us", s.twcc_delay_med_us as i64),
+        ("twcc_delay_max_us", s.twcc_delay_max_us as i64),
+        ("sr_anc_lus", s.sr_anchor_local_us as i64),
+        ("sr_anc_wall", s.sr_anchor_local_wall_us as i64),
+        ("grace_held", s.grace_held as i64),
+        ("grace_filled", s.grace_filled as i64),
+        ("grace_expired", s.grace_expired as i64),
+        ("probe_rtt_ms_x10", s.probe_rtt_ms_x10 as i64),
+        ("probe_dl_mbps_x10", s.probe_dl_mbps_x10 as i64),
+        ("probe_suggest_kbps", s.probe_suggest_kbps as i64),
+        ("jb_boost", s.jb_boost as i64),
+        ("jb_depth", s.jb_depth as i64),
+        ("jb_absorbed", s.jb_absorbed as i64),
+        ("pli_idr_ms_last", s.pli_idr_ms_last as i64),
+        ("pli_idr_ms_max", s.pli_idr_ms_max as i64),
+        ("ui_loop_us", s.ui_loop_us as i64),
+        ("ui_work_us", s.ui_work_us as i64),
+        ("rx_drain_max", s.rx_drain_max as i64),
+        ("rtc_cpu_us", s.rtc_cpu_us as i64),
+        ("idr_bytes", s.idr_bytes as i64),
+        ("kf_req", s.kf_req as i64),
+        ("clk_arm_mhz", s.clk_arm_mhz as i64),
+        ("clk_bus_mhz", s.clk_bus_mhz as i64),
+        ("rcvbuf_def_bytes", s.rcvbuf_def_bytes as i64),
+        ("rx_gap_max_us", s.rx_gap_max_us as i64),
+        ("au_scratch", s.au_scratch as i64),
+        ("input_sent", s.input_sent as i64),
+        ("probe_ms", s.probe_ms as i64),
+        ("dec_lag", s.dec_lag),
+        ("dec_drains", s.dec_drains as i64),
+        ("dec_call_max_us", s.dec_call_max_us as i64),
+        ("dec_lock_max_us", s.dec_lock_max_us as i64),
+        ("dec_loop_max_us", s.dec_loop_max_us as i64),
+        ("rtx_lat_n", s.rtx_lat_n as i64),
+        ("rtx_lat_late", s.rtx_lat_late as i64),
+        ("rtx_lat_max_us", s.rtx_lat_max_us as i64),
+        ("au_superseded", s.au_superseded as i64),
+        ("overflow_freezes", s.overflow_freezes as i64),
+        ("kf_urgent", s.kf_urgent as i64),
+        ("repair_budget_us", s.repair_budget_us as i64),
+    ]
+}
+
+/// The CSV header line.
+pub(crate) fn header() -> String {
+    columns(0, &MetricsSnapshot::default(), &RowExtras::default())
+        .iter()
+        .map(|(name, _)| *name)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn row(t_s: u64, snapshot: &MetricsSnapshot, extras: &RowExtras) -> String {
+    columns(t_s, snapshot, extras)
+        .iter()
+        .map(|(_, value)| value.to_string())
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn test_csv_header_row_column_count_match() {
-        // Build a dummy snapshot with known q values.
-        let snapshot = MetricsSnapshot {
-            rtp_assembly_sum_us: 0,
-            rtp_assembly_count: 0,
-            rtp_assembly_max_us: 0,
-            decode_us: 0,
-            pipeline_age_us: 0,
-            decoded: 0,
-            skipped: 0,
-            presented: 0,
-            replaced: 0,
-            queue_full: 0,
-            resyncs: 0,
-            resets: 0,
-            hw_buffered: 0,
-            pipeline_age_max_us: 0,
-            stream_lag_us: 0,
-            capture_to_arrival_us: 0,
-            capture_to_arrival_max_us: 0,
-            sr_anchor_local_us: 0,
-            sr_anchor_local_wall_us: 0,
-            stream_lag_max_us: 0,
-            stream_slip_us: 0,
-            stream_slip_max_us: 0,
-            stream_slip_slope_mpm: 0,
-            audio_queue_ms: 0,
-            q_us: -42,  // signed value required by the task
-            q_us_max: 1000,
-            q_slope_mpm: 500,
-            vt_exit_count: 0,
-            vt_max_0: 0,
-            vt_max_1: 0,
-            vt_max_2: 0,
-            vt_max_3: 0,
-            vt_max_4: 0,
-            vt_max_5: 0,
-            rtp_gaps: 0,
-            rtp_invalid: 0,
-            twcc_sent: 0,
-            rtp_ext_any: 0,
-            video_bandwidth_kbps: 0,
-            display_pickup_us: 0,
-            display_pickup_max_us: 0,
-            sh_hold_saved: 0,
-            au_submitted: 0,
-            au_no_startcode: 0,
-            au_idr_submitted: 0,
-            late_after_resolve: 0,
-            dam_markerless: 0,
-            dam_first_slice: 0,
-            dam_holes: 0,
-            rtp_ext_twcc: 0,
-            twcc_delay_med_us: 0,
-            twcc_delay_max_us: 0,
-            rtcp_rtpfb_any: 0,
-            rtcp_sr_count: 0,
-            rtcp_sr_raw: 0,
-            rtcp_nack_sent: 0,
-            rtx_packets_received: 0,
-            rtx_crate_seen: 0,
-            grace_held: 0,
-            grace_filled: 0,
-            grace_expired: 0,
-            probe_rtt_ms_x10: 0,
-            probe_dl_mbps_x10: 0,
-            probe_suggest_kbps: 0,
-            jb_boost: 0,
-            jb_depth: 0,
-            jb_absorbed: 0,
-            pli_idr_ms_last: 0,
-            pli_idr_ms_max: 0,
-            ui_loop_us: 0,
-            ui_work_us: 0,
-            rx_drain_max: 0,
-            rtc_cpu_us: 0,
-            idr_bytes: 0,
-            kf_req: 0,
-            clk_arm_mhz: 0,
-            clk_bus_mhz: 0,
-            rcvbuf_def_bytes: 0,
-            rx_gap_max_us: 0,
-            au_scratch: 0,
-            input_sent: 0,
-            probe_ms: 0,
-            dec_lag: -1,
-            dec_drains: 0,
-            dec_call_max_us: 0,
-            dec_lock_max_us: 0,
-            dec_loop_max_us: 0,
-            rtx_lat_n: 0,
-            rtx_lat_late: 0,
-            rtx_lat_max_us: 0,
-            au_superseded: 0,
-            overflow_freezes: 0,
-            kf_urgent: 0,
-            repair_budget_us: 0,
-        };
-
-        assert_eq!(
-            HEADER.split(',').count(),
-            102,
-            "CSV header must have exactly 102 columns"
-        );
-        let row = csv_row_from_snapshot(&snapshot);
-        let header_cols = HEADER.split(',').count();
-        let row_cols = row.split(',').count();
-        assert_eq!(
-            header_cols, row_cols,
-            "Header column count ({}) must match row column count ({})",
-            header_cols, row_cols
-        );
+    fn header_and_row_have_the_same_columns() {
+        let header = header();
+        let row = row(0, &MetricsSnapshot::default(), &RowExtras::default());
+        assert_eq!(header.split(',').count(), COLUMNS);
+        assert_eq!(row.split(',').count(), COLUMNS);
+        assert!(header.starts_with("t_s,"));
+        assert!(header.ends_with(",repair_budget_us"));
     }
 
     #[test]
-    fn test_csv_row_allows_negative_q_us() {
-        // Verify that a negative q_us produces a minus sign in the CSV row.
-        let snapshot = MetricsSnapshot {
-            rtp_assembly_sum_us: 0,
-            rtp_assembly_count: 0,
-            rtp_assembly_max_us: 0,
-            decode_us: 0,
-            pipeline_age_us: 0,
-            decoded: 0,
-            skipped: 0,
-            presented: 0,
-            replaced: 0,
-            queue_full: 0,
-            resyncs: 0,
-            resets: 0,
-            hw_buffered: 0,
-            pipeline_age_max_us: 0,
-            stream_lag_us: 0,
-            capture_to_arrival_us: 0,
-            capture_to_arrival_max_us: 0,
-            sr_anchor_local_us: 0,
-            sr_anchor_local_wall_us: 0,
-            stream_lag_max_us: 0,
-            rtp_gaps: 0,
-            rtp_invalid: 0,
-            twcc_sent: 0,
-            rtp_ext_any: 0,
-            video_bandwidth_kbps: 0,
-            display_pickup_us: 0,
-            display_pickup_max_us: 0,
-            stream_slip_us: 0,
-            stream_slip_max_us: 0,
-            stream_slip_slope_mpm: 0,
-            audio_queue_ms: 0,
-            q_us: -1000,  // negative value
-            q_us_max: 1000,
-            q_slope_mpm: 0,
-            vt_exit_count: 0,
-            vt_max_0: 0,
-            vt_max_1: 0,
-            vt_max_2: 0,
-            vt_max_3: 0,
-            vt_max_4: 0,
-            vt_max_5: 0,
-            sh_hold_saved: 0,
-            au_submitted: 0,
-            au_no_startcode: 0,
-            au_idr_submitted: 0,
-            late_after_resolve: 0,
-            dam_markerless: 0,
-            dam_first_slice: 0,
-            dam_holes: 0,
-            rtp_ext_twcc: 0,
-            twcc_delay_med_us: 0,
-            twcc_delay_max_us: 0,
-            rtcp_rtpfb_any: 0,
-            rtcp_sr_count: 0,
-            rtcp_sr_raw: 0,
-            rtcp_nack_sent: 0,
-            rtx_packets_received: 0,
-            rtx_crate_seen: 0,
-            grace_held: 0,
-            grace_filled: 0,
-            grace_expired: 0,
-            probe_rtt_ms_x10: 0,
-            probe_dl_mbps_x10: 0,
-            probe_suggest_kbps: 0,
-            jb_boost: 0,
-            jb_depth: 0,
-            jb_absorbed: 0,
-            pli_idr_ms_last: 0,
-            pli_idr_ms_max: 0,
-            ui_loop_us: 0,
-            ui_work_us: 0,
-            rx_drain_max: 0,
-            rtc_cpu_us: 0,
-            idr_bytes: 0,
-            kf_req: 0,
-            clk_arm_mhz: 0,
-            clk_bus_mhz: 0,
-            rcvbuf_def_bytes: 0,
-            rx_gap_max_us: 0,
-            au_scratch: 0,
-            input_sent: 0,
-            probe_ms: 0,
-            dec_lag: -1,
-            dec_drains: 0,
-            dec_call_max_us: 0,
-            dec_lock_max_us: 0,
-            dec_loop_max_us: 0,
-            rtx_lat_n: 0,
-            rtx_lat_late: 0,
-            rtx_lat_max_us: 0,
-            au_superseded: 0,
-            overflow_freezes: 0,
-            kf_urgent: 0,
-            repair_budget_us: 0,
-        };
+    fn column_names_are_unique() {
+        let header = header();
+        let mut names: Vec<&str> = header.split(',').collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), COLUMNS);
+    }
 
-        let row = csv_row_from_snapshot(&snapshot);
-        // q_us = -1000 should appear as "-1000" in the CSV.
-        assert!(
-            row.contains("-1000"),
-            "Negative q_us (-1000) should appear in CSV row, but row was: {}",
-            row
-        );
+    #[test]
+    fn negative_values_keep_their_sign() {
+        let snapshot = MetricsSnapshot {
+            q_us: -1000,
+            ..MetricsSnapshot::default()
+        };
+        let row = row(0, &snapshot, &RowExtras::default());
+        assert!(row.contains("-1000"), "row: {row}");
     }
 
     #[test]
@@ -606,8 +311,9 @@ mod tests {
             "drained q_us_max must carry the peak"
         );
 
-        let row = csv_row_from_snapshot(&snapshot);
-        let header: Vec<&str> = HEADER.split(',').collect();
+        let row = row(0, &snapshot, &RowExtras::default());
+        let header = header();
+        let header: Vec<&str> = header.split(',').collect();
         let fields: Vec<&str> = row.split(',').collect();
         let idx = header
             .iter()
