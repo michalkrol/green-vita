@@ -15,6 +15,18 @@
 - **The connecting screen shows your controls:** the combo that opens the
   quick menu and whether the PS button is captured, so it is clear how to
   get back to the menu or to the Vita home screen.
+- **Holding PS shows a big banner with a timer:** while you hold the
+  button it says in large letters what letting go does right now (Xbox
+  guide, then the Vita home screen), and a bar fills up to the switch
+  point in the middle of the screen, changes colour, and runs on to the
+  Vita's own quick menu.
+
+### Video
+
+- **Full frame rate with the on-screen stats overlay again.** With the
+  overlay (or a menu) on screen, video dropped to about 5 fps since
+  0.5.46: the low-delay decoder takes longer per frame, and this display
+  path still waited for each frame to be shown before decoding the next.
 
 ## 0.5.46
 

@@ -197,8 +197,8 @@ impl VitaSurface {
                 .context("failed to create direct SDL video texture")
         };
         // Display ring + decoder-private scratch (last; stage 3c: retired
-        // AUs decode there and are never displayed). The SDL path only uses
-        // the first LEGACY_DISPLAY_TEXTURES display slots.
+        // AUs decode there and are never displayed). The SDL path uses
+        // all NUM_DISPLAY_TEXTURES display slots (0.5.47; was 2).
         let mut textures = Vec::with_capacity(NUM_TEXTURES);
         for _ in 0..NUM_TEXTURES {
             textures.push(create_texture()?);

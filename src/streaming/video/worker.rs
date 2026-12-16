@@ -544,6 +544,14 @@ fn run_decode_loop(
                     drain_method,
                 );
                 observe_decode(&mut policy, &report, &mut logged_depth);
+                // 0.5.47: a call that already used up the B4 pace budget is
+                // paced by the hardware itself (low-delay mode: ~13 ms per
+                // synchronous call). The 2 ms yield on top capped the
+                // UI-presented path (HUD sessions) under the 60 fps arrival
+                // rate. Fast calls (low delay off, ~2.3 ms) still yield, as
+                // the paragraph below requires.
+                let paced_by_call = loop_started_at.elapsed()
+                    >= Duration::from_millis(PRESENT_GAP_MS + PACE_NOMINAL_CALL_MS);
                 // Stage 3c, revision 2 (2026-11-26): the retire path is kept but
                 // the pace sleep is NO LONGER skipped for retired AUs. The first
                 // revision slept only for fresh frames, so a backlog drained at
@@ -552,7 +560,9 @@ fn run_decode_loop(
                 // 0.86/s vs 0.008/s), which is the 1 s accumulation. Pacing every
                 // decode keeps the decoder gated by the display while still
                 // retiring stale pictures without publishing them.
-                sleep(scheduler.yield_after_decode(access_units.len()));
+                if !paced_by_call {
+                    sleep(scheduler.yield_after_decode(access_units.len()));
+                }
                 metrics::METRICS
                     .dec_loop_max_us
                     .fetch_max(loop_started_at.elapsed().as_micros() as u64, Ordering::Relaxed);

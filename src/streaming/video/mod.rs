@@ -22,9 +22,6 @@ pub(crate) const NUM_TEXTURES: usize = 5;
 /// decoder-private scratch target used to retire stale access units; it is
 /// never displayed, so the ring bookkeeping below ignores it.
 pub(crate) const NUM_DISPLAY_TEXTURES: usize = NUM_TEXTURES - 1;
-/// The UI-presented path (menus, HUD, SDL mode) keeps the original 2-slot ring
-/// so its pending/displayed handshake behaves exactly as before B4.
-pub(crate) const LEGACY_DISPLAY_TEXTURES: usize = 2;
 pub(crate) const SCRATCH_TEXTURE: usize = NUM_TEXTURES - 1;
 
 pub use memory::reserve_decoder_cdram;
@@ -132,7 +129,17 @@ impl DirectVideoOutput {
         // be DMA-reading it from the previous VSYNC cycle.  Waiting one full
         // display interval before recycling that slot prevents texture-race
         // artifacts that appear as blocky corruption.
-        let free = (0..LEGACY_DISPLAY_TEXTURES).find(|&i| {
+        //
+        // 0.5.47: the UI-presented path (HUD, menus) uses all 4 display
+        // slots, like B4. With the old 2-slot ring the fast path never found
+        // a slot (displayed + last displayed), so every decode waited for the
+        // UI to pick up the previous frame (~5 ms median). Once the
+        // low-delay decoder made each call ~13 ms, decode + wait + yield ran
+        // under the 60 fps arrival rate: the queue overflowed after every
+        // IDR, each overflow asked for another IDR, and HUD sessions showed
+        // ~5 fps. With 4 slots one is always free; a frame the UI has not
+        // picked up yet is replaced by the newer one (latest wins).
+        let free = (0..NUM_DISPLAY_TEXTURES).find(|&i| {
             state.displayed != Some(i)
                 && state.last_displayed != Some(i)
                 && state.pending.as_ref().map(|(idx, _)| *idx) != Some(i)
@@ -141,8 +148,9 @@ impl DirectVideoOutput {
         let index = if let Some(i) = free {
             i
         } else {
-            // All NUM_TEXTURES are busy (should be impossible with > 2).
-            // Fall through to the old condvar wait path.
+            // All display slots busy (impossible with 4: displayed, last
+            // displayed and pending exclude at most 3). Defensive fallback:
+            // the old condvar wait path.
             let (waited, _) = self
                 .frame_displayed
                 .wait_timeout_while(state, MAX_PENDING_TEXTURE_WAIT, |s| {
@@ -150,7 +158,7 @@ impl DirectVideoOutput {
                 })
                 .ok()?;
             state = waited;
-            (0..LEGACY_DISPLAY_TEXTURES).find(|&i| {
+            (0..NUM_DISPLAY_TEXTURES).find(|&i| {
                 state.displayed != Some(i)
                     && state.pending.as_ref().map(|(idx, _)| *idx) != Some(i)
             })?
