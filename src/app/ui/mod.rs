@@ -9,8 +9,7 @@ use crate::{App, AppCommand, AppState};
 pub fn build_ui(
     ctx: &egui::Context,
     app: &App,
-    hold_progress: Option<f32>,
-    ps_hold_hint: bool,
+    ps_hold: Option<crate::ps_button::PsHold>,
 ) -> Vec<AppCommand> {
     let mut commands = Vec::new();
 
@@ -22,7 +21,7 @@ pub fn build_ui(
             screens::paused_overlay::show(ctx, app, &mut commands);
         }
         AppState::Streaming(_) => {
-            screens::streaming::show(ctx, app, hold_progress, ps_hold_hint);
+            screens::streaming::show(ctx, app, ps_hold);
         }
         AppState::TitleList { .. } | AppState::LoadingTitles(_) => {
             screens::title_list::show(ctx, app, &mut commands);

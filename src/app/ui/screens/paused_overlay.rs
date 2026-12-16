@@ -193,7 +193,10 @@ fn overlay_row(
 /// lines in most languages): the gesture that opens this menu, and the PS
 /// button's when it is captured.
 fn footer_hint(i18n: &I18n, app: &App) -> String {
-    let mut hint = i18n.text("paused-hint-view");
+    let mut hint = i18n.text_with(
+        "paused-hint-menu-combo",
+        crate::app::ui::widgets::menu_combo_args(app.settings.menu_combo()),
+    );
     if app.settings.ps_button_capture {
         hint.push('\n');
         // "tap = … · hold = …": one line per gesture.

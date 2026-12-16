@@ -448,7 +448,7 @@ fn send_sampled_gamepad_frame<B: super::session::RtcSessionBackend>(
 
     if session
         .backend
-        .send_gamepad_frame(&mut session.peer, sampled.frame.clone())
+        .send_gamepad_frame(&mut session.peer, sampled.frame.clone(), force)
     {
         crate::streaming::video::metrics::METRICS
             .input_sent

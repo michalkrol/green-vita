@@ -544,6 +544,14 @@ fn run_decode_loop(
                     drain_method,
                 );
                 observe_decode(&mut policy, &report, &mut logged_depth);
+                // 0.5.47: a call that already used up the B4 pace budget is
+                // paced by the hardware itself (low-delay mode: ~13 ms per
+                // synchronous call). The 2 ms yield on top capped the
+                // UI-presented path (HUD sessions) under the 60 fps arrival
+                // rate. Fast calls (low delay off, ~2.3 ms) still yield, as
+                // the paragraph below requires.
+                let paced_by_call = loop_started_at.elapsed()
+                    >= Duration::from_millis(PRESENT_GAP_MS + PACE_NOMINAL_CALL_MS);
                 // Stage 3c, revision 2 (2026-11-26): the retire path is kept but
                 // the pace sleep is NO LONGER skipped for retired AUs. The first
                 // revision slept only for fresh frames, so a backlog drained at
@@ -552,7 +560,9 @@ fn run_decode_loop(
                 // 0.86/s vs 0.008/s), which is the 1 s accumulation. Pacing every
                 // decode keeps the decoder gated by the display while still
                 // retiring stale pictures without publishing them.
-                sleep(scheduler.yield_after_decode(access_units.len()));
+                if !paced_by_call {
+                    sleep(scheduler.yield_after_decode(access_units.len()));
+                }
                 metrics::METRICS
                     .dec_loop_max_us
                     .fetch_max(loop_started_at.elapsed().as_micros() as u64, Ordering::Relaxed);
@@ -693,11 +703,33 @@ fn decode_queued_access_unit(
                     direct_output.width,
                     direct_output.height,
                 );
+                let presented_at = Instant::now();
+                // 0.5.47: the stats HUD goes into the frame itself (see
+                // `hud_overlay`), so a HUD no longer forces the UI path. It is
+                // drawn AFTER the flip so the picture never waits for it (the
+                // stats may be late, the stream may not). No visible tear:
+                // the runs go top to bottom ~20x faster than scanout (~1.5
+                // vs ~30 us per row), so at worst the row being scanned at
+                // the flip misses the HUD for one refresh.
+                if let Some(hud) = super::hud_overlay::current() {
+                    // SAFETY: `t` is this frame's display buffer; the state
+                    // lock (held until `mark_presented`) keeps the surface
+                    // from freeing it, and the decoder never targets the
+                    // displayed buffer.
+                    unsafe {
+                        hud.blit(t.ptr, t.pitch, direct_output.width, direct_output.height);
+                    }
+                    metrics::METRICS
+                        .hud_blit_max_us
+                        .fetch_max(presented_at.elapsed().as_micros() as u64, Ordering::Relaxed);
+                }
                 let (texture_index, generation) = direct_target.mark_presented();
                 metrics::METRICS.decoded.fetch_add(1, Ordering::Relaxed);
                 metrics::METRICS.presented.fetch_add(1, Ordering::Relaxed);
                 metrics::METRICS.display_pickup_us.store(0, Ordering::Relaxed);
-                let pipeline_age_us = access_unit.queued_at.elapsed().as_micros() as u64;
+                let pipeline_age_us = presented_at
+                    .saturating_duration_since(access_unit.queued_at)
+                    .as_micros() as u64;
                 metrics::METRICS
                     .pipeline_age_us
                     .store(pipeline_age_us, Ordering::Relaxed);
@@ -707,7 +739,8 @@ fn decode_queued_access_unit(
                 // 0.5.45: received -> on screen for the picture actually
                 // shown (its own AU's origin, decoder-held time included).
                 if let Some(origin) = decoder.as_ref().and_then(|d| d.last_output_origin()) {
-                    let shown_age_us = origin.elapsed().as_micros() as u64;
+                    let shown_age_us =
+                        presented_at.saturating_duration_since(origin).as_micros() as u64;
                     metrics::METRICS.shown_age_us.store(shown_age_us, Ordering::Relaxed);
                     metrics::METRICS.shown_age_max_us.fetch_max(shown_age_us, Ordering::Relaxed);
                 }

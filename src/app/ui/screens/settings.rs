@@ -28,6 +28,7 @@ pub enum Command {
     SetRepairWindow(crate::settings::RepairWindow),
     SetLatencyTestMode(bool),
     SetPsButtonCapture(bool),
+    SetMenuShortcut(crate::settings::MenuShortcut),
 }
 
 #[derive(Clone)]
@@ -43,6 +44,9 @@ enum SettingsRow {
     RepairWindow(crate::settings::RepairWindow),
     LatencyTest(bool),
     PsButtonCapture(bool),
+    /// Shows the combo that applies (`Settings::menu_combo`); the bool is
+    /// whether PS capture is on (SELECT + PS selectable).
+    MenuShortcut(crate::settings::MenuShortcut, bool),
     Back,
 }
 
@@ -93,6 +97,10 @@ fn settings_rows(app: &App) -> Vec<SettingsRow> {
         rows.push(SettingsRow::SwapShouldersTriggers(app.settings.swap_shoulders_and_triggers));
     }
     rows.push(SettingsRow::PsButtonCapture(app.settings.ps_button_capture));
+    rows.push(SettingsRow::MenuShortcut(
+        app.settings.menu_combo(),
+        app.settings.ps_button_capture,
+    ));
     rows.push(SettingsRow::VideoBitrateCap(app.settings.video_bitrate_kbps));
     rows.push(SettingsRow::RepairWindow(app.settings.repair_window));
     rows.push(SettingsRow::StreamDebug(app.settings.stream_debug_mode));
@@ -142,7 +150,9 @@ impl SettingsRow {
             Self::GameSwap { .. } | Self::GameRearTouch { .. } | Self::GameFrontTouchAuxiliary { .. } => {
                 Section::Game
             }
-            Self::SwapShouldersTriggers(_) | Self::PsButtonCapture(_) => Section::Controls,
+            Self::SwapShouldersTriggers(_) | Self::PsButtonCapture(_) | Self::MenuShortcut(..) => {
+                Section::Controls
+            }
             Self::VideoBitrateCap(_) | Self::RepairWindow(_) => Section::Video,
             Self::StreamDebug(_) | Self::LatencyTest(_) => Section::Diagnostics,
             Self::Back => Section::About,
@@ -192,6 +202,14 @@ impl SettingsRow {
                 plain("settings-ps-button-capture"),
                 Some(*enabled),
                 Some("settings-ps-button-capture-sub"),
+            ),
+            Self::MenuShortcut(combo, _) => (
+                egui::RichText::new(i18n.text_with(
+                    "settings-menu-shortcut",
+                    crate::app::ui::widgets::menu_combo_args(*combo),
+                )),
+                None,
+                Some("settings-menu-shortcut-sub"),
             ),
             Self::VideoBitrateCap(kbps) => {
                 let label = if *kbps == 0 {
@@ -252,6 +270,14 @@ impl SettingsRow {
             }
             Self::SwapShouldersTriggers(enabled) => Command::SetSwapShouldersTriggers(!enabled),
             Self::PsButtonCapture(enabled) => Command::SetPsButtonCapture(!enabled),
+            // SELECT + PS only while PS capture is on; otherwise the row
+            // stays on SELECT + START (its note says why).
+            Self::MenuShortcut(combo, capture_on) => Command::SetMenuShortcut(match combo {
+                crate::settings::MenuShortcut::SelectStart if *capture_on => {
+                    crate::settings::MenuShortcut::SelectPs
+                }
+                _ => crate::settings::MenuShortcut::SelectStart,
+            }),
             Self::VideoBitrateCap(current) => Command::SetVideoBitrateCap(next_bitrate_preset(*current)),
             Self::RepairWindow(policy) => Command::SetRepairWindow(next_repair_window(*policy)),
             Self::StreamDebug(mode) => Command::SetStreamDebugMode(next_debug_mode(*mode)),
@@ -641,6 +667,10 @@ impl App {
             }
             Command::SetPsButtonCapture(enabled) => {
                 self.settings.ps_button_capture = enabled;
+                self.settings.save();
+            }
+            Command::SetMenuShortcut(shortcut) => {
+                self.settings.menu_shortcut = shortcut;
                 self.settings.save();
             }
         }

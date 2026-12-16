@@ -7,16 +7,17 @@
 //! (`SCE_CTRL_PSBUTTON`, 0x00010000) in ordinary `sceCtrlPeekBufferPositiveExt2`
 //! samples. Pure userland — no hooks, no kernel modules.
 //!
-//! Gestures — three press tiers (user-specified on-device, 2026-11-09):
-//! tap (release <= 350 ms) -> [`PsButtonTick::GuidePressed`] (host draws the
-//! Xbox guide); hold >= 600 ms -> unlock + a 2 s passthrough window
-//! ([`PsButtonTick::PassthroughArmed`]); the user's *next* press then reaches
-//! the Vita shell and opens the home screen. SceShell is edge-triggered — it
-//! acts on press rising edges — so we never rely on the currently-held press;
-//! the re-lock waits for release and the shell sees a fresh rising edge.
-//! Keeping the button held after the unlock hands control to the OS, whose
-//! own long-press Quick Menu is the third tier (a deliberate one, per the
-//! same device feedback).
+//! Gestures — three press tiers (user-specified on-device, 2026-11-09;
+//! retimed 2026-12-16): tap (release <= 350 ms) ->
+//! [`PsButtonTick::GuidePressed`] (host draws the Xbox guide); hold >= 400 ms
+//! -> unlock + a 2 s passthrough window ([`PsButtonTick::PassthroughArmed`]).
+//! Releasing then lands on the Vita home screen (device finding: the shell
+//! acts on the unlocked release edge); a fresh press inside the window
+//! reaches the shell too, and the re-lock waits for release. Keeping the
+//! button held hands control to the OS, whose own long-press Quick Menu is
+//! the third tier (a deliberate one). The shell times that long press from
+//! the physical press, so the unlock must come well before it (see
+//! `PS_HOLD_TO_VITA_MS`).
 //!
 //! Resilience (brainstorm §6): the lock fails open. `spawn_watchdog` runs on
 //! CPU 1; if the main loop stalls > 5 s while the lock is held it unlocks and
@@ -44,11 +45,18 @@ use vitasdk_sys::{
 /// Shell acts on press rising edges, so gestures are release-edge detected
 /// and re-lock defers past any held button (brainstorm §4/§5). Three press
 /// tiers (user-specified on-device, 2026-11-09): tap -> host Guide; hold
-/// >= PS_HOLD_TO_VITA_MS -> unlock + passthrough window (release and press
-/// again for the Vita home screen); keep holding past ~2 s -> the OS's own
-/// Quick Menu, which takes over once the button is unlocked and held.
+/// >= PS_HOLD_TO_VITA_MS -> unlock + passthrough window (release for the
+/// Vita home screen); keep holding -> the OS's own Quick Menu, which takes
+/// over once the button is unlocked and held.
 const PS_TAP_MAX_MS: i64 = 350;
-const PS_HOLD_TO_VITA_MS: i64 = 600;
+/// Must stay well below the shell's own long-press time, which it counts
+/// from the PHYSICAL press even while the button is locked: 1200 ms was
+/// tried (2026-12-16, 2d57688) and releasing then opened the Quick Menu
+/// instead of the home screen; 600 ms worked but left a very short window
+/// to release before the Quick Menu. 0.5.47: 400 ms (user choice,
+/// 2026-12-16) -- the window to release for the Vita home screen starts
+/// 200 ms sooner; the price is a 350-400 ms dead zone instead of 350-600.
+const PS_HOLD_TO_VITA_MS: i64 = 400;
 const PS_PASS_WINDOW_MS: i64 = 2000;
 const WATCHDOG_TIMEOUT: Duration = Duration::from_secs(5);
 const WATCHDOG_POLL: Duration = Duration::from_millis(500);
@@ -72,6 +80,10 @@ static INIT_DONE: AtomicBool = AtomicBool::new(false);
 static LAST_PRESSED: AtomicBool = AtomicBool::new(false);
 static PRESS_START_MS: AtomicI64 = AtomicI64::new(0);
 static ARMED_THIS_PRESS: AtomicBool = AtomicBool::new(false);
+// Set by `consume_press` when the SELECT + PS menu combo used this press:
+// its release fires no Guide, its hold arms no passthrough, and the lock is
+// kept until it is released. Cleared on each rising edge.
+static CONSUMED_THIS_PRESS: AtomicBool = AtomicBool::new(false);
 static PASS_WINDOW_END_MS: AtomicI64 = AtomicI64::new(0);
 // Lock bookkeeping: LAST_APPLIED guards against per-tick syscall spam,
 // IS_PS_LOCKED reflects the shell only when the syscall succeeded.
@@ -122,6 +134,7 @@ pub fn tick(capture_enabled: bool, streaming_unpaused: bool) -> PsButtonTick {
         LAST_PRESSED.store(false, Ordering::Relaxed);
         PRESS_START_MS.store(0, Ordering::Relaxed);
         ARMED_THIS_PRESS.store(false, Ordering::Relaxed);
+        CONSUMED_THIS_PRESS.store(false, Ordering::Relaxed);
         PASS_WINDOW_END_MS.store(0, Ordering::Relaxed);
         if LAST_APPLIED_LOCK.swap(false, Ordering::Relaxed) {
             apply_lock(false);
@@ -146,10 +159,19 @@ pub fn tick(capture_enabled: bool, streaming_unpaused: bool) -> PsButtonTick {
         && !pass_active
         && !WATCHDOG_TRIPPED.load(Ordering::Relaxed);
     let applied = LAST_APPLIED_LOCK.load(Ordering::Relaxed);
+    // A press consumed by the SELECT + PS menu combo keeps the lock while it
+    // is held: the menu it opens pauses the stream (desired_lock false), and
+    // unlocking under the held button would hand its release edge to the
+    // shell -- the Vita would jump to the home screen.
+    let consumed_held =
+        pressed && LAST_PRESSED.load(Ordering::Relaxed) && CONSUMED_THIS_PRESS.load(Ordering::Relaxed);
     // Apply only on desired CHANGE, and never lock under a held PS button —
     // the edge-triggered shell would see the release edge of a hold that
     // predates the lock (defer to a later tick instead).
-    if desired_lock != applied && (!desired_lock || !pressed) {
+    if desired_lock != applied
+        && (!desired_lock || !pressed)
+        && (desired_lock || !consumed_held)
+    {
         apply_lock(desired_lock);
     }
 
@@ -158,19 +180,21 @@ pub fn tick(capture_enabled: bool, streaming_unpaused: bool) -> PsButtonTick {
             // Rising edge: press begins.
             PRESS_START_MS.store(now, Ordering::Relaxed);
             ARMED_THIS_PRESS.store(false, Ordering::Relaxed);
+            CONSUMED_THIS_PRESS.store(false, Ordering::Relaxed);
         } else {
             let start = PRESS_START_MS.load(Ordering::Relaxed);
             let held_ms = now.saturating_sub(start);
             if start != 0
                 && held_ms >= PS_HOLD_TO_VITA_MS
                 && !ARMED_THIS_PRESS.load(Ordering::Relaxed)
+                && !CONSUMED_THIS_PRESS.load(Ordering::Relaxed)
                 && IS_PS_LOCKED.load(Ordering::Relaxed)
             {
                 // Mid-hold tier: unlock and open the passthrough window —
-                // the user releases and presses again for the Vita home
-                // screen (a clean rising edge the edge-triggered shell
-                // acts on). Keep holding instead and the OS's own long-press
-                // Quick Menu takes over (that shell behavior is the third,
+                // the user releases for the Vita home screen (the shell acts
+                // on the unlocked release edge; a fresh press inside the
+                // window works too). Keep holding instead and the OS's own
+                // long-press Quick Menu takes over (that shell behavior is the third,
                 // intentional tier), while the window expires on release and
                 // the lock is restored on a later tick.
                 ARMED_THIS_PRESS.store(true, Ordering::Relaxed);
@@ -187,6 +211,7 @@ pub fn tick(capture_enabled: bool, streaming_unpaused: bool) -> PsButtonTick {
         let start = PRESS_START_MS.load(Ordering::Relaxed);
         let held_ms = now.saturating_sub(start);
         let armed = ARMED_THIS_PRESS.load(Ordering::Relaxed);
+        let consumed = CONSUMED_THIS_PRESS.swap(false, Ordering::Relaxed);
         PRESS_START_MS.store(0, Ordering::Relaxed);
         ARMED_THIS_PRESS.store(false, Ordering::Relaxed);
         if start != 0
@@ -194,6 +219,7 @@ pub fn tick(capture_enabled: bool, streaming_unpaused: bool) -> PsButtonTick {
             && streaming_unpaused
             && !pass_active
             && !armed
+            && !consumed
             // Fail-open guard: if the shell lock was never acquired (e.g. a
             // non-attributed fself makes sceShellUtilLock fail), the button
             // is native — the OS already saw this tap, so we must not also
@@ -243,6 +269,108 @@ pub fn is_ps_locked() -> bool {
 /// from the last `tick` (the main loop polls every 4 ms), not a live interrupt.
 pub fn is_pressed() -> bool {
     LAST_PRESSED.load(Ordering::Relaxed)
+}
+
+/// The SELECT + PS menu combo used the PS press in flight: its release fires
+/// no Xbox Guide, holding it arms no passthrough, and the lock stays on until
+/// it is released (see `tick`).
+pub fn consume_press() {
+    CONSUMED_THIS_PRESS.store(true, Ordering::Relaxed);
+}
+
+/// Whether the press in flight was already used by the menu combo.
+pub fn press_consumed() -> bool {
+    CONSUMED_THIS_PRESS.load(Ordering::Relaxed)
+}
+
+/// Total hold (from the physical press) after which the Vita shell opens its
+/// own Quick Menu: the shell's timer, counted from the press even while the
+/// button is locked. Not measured -- an estimate used only to time the end
+/// of the HUD bar. The 2d57688 test bounds it below ~1.5 s (unlock at
+/// 1200 ms + reaction landed in the Quick Menu); needs device calibration.
+pub const PS_QUICK_MENU_MS: i64 = 2000;
+
+/// What letting go of the PS button would do right now (HUD only).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PsHoldPhase {
+    /// Release fires the Xbox guide (tap window).
+    XboxGuide,
+    /// Dead zone between the tap window and the unlock: release does
+    /// nothing, keep holding for the Vita home screen.
+    KeepHolding,
+    /// Unlocked: release lands on the Vita home screen.
+    VitaHome,
+    /// Held past the shell's long-press: its Quick Menu is opening.
+    VitaQuickMenu,
+}
+
+/// The PS press in flight, as the hold HUD shows it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PsHold {
+    pub held_ms: i64,
+    pub phase: PsHoldPhase,
+}
+
+impl PsHold {
+    /// Progress bar fill, 0..=1. See `hold_bar_fraction`.
+    pub fn bar_fraction(&self) -> f32 {
+        hold_bar_fraction(self.held_ms)
+    }
+}
+
+/// Fraction of the bar where the hold switches from Xbox to Vita.
+pub const HOLD_BAR_CHECKPOINT: f32 = 0.5;
+
+/// Piecewise bar timing: the first half covers the hold up to the unlock,
+/// the second half the rest of the way to the Quick Menu, so the Xbox→Vita
+/// checkpoint always sits in the middle of the bar.
+pub fn hold_bar_fraction(held_ms: i64) -> f32 {
+    let held = held_ms.max(0) as f32;
+    let unlock = PS_HOLD_TO_VITA_MS as f32;
+    if held < unlock {
+        return HOLD_BAR_CHECKPOINT * held / unlock;
+    }
+    let rest = (PS_QUICK_MENU_MS - PS_HOLD_TO_VITA_MS) as f32;
+    let past = ((held - unlock) / rest).min(1.0);
+    HOLD_BAR_CHECKPOINT + (1.0 - HOLD_BAR_CHECKPOINT) * past
+}
+
+fn hold_phase(held_ms: i64, armed: bool) -> PsHoldPhase {
+    if armed {
+        if held_ms >= PS_QUICK_MENU_MS {
+            PsHoldPhase::VitaQuickMenu
+        } else {
+            PsHoldPhase::VitaHome
+        }
+    } else if held_ms <= PS_TAP_MAX_MS {
+        PsHoldPhase::XboxGuide
+    } else {
+        PsHoldPhase::KeepHolding
+    }
+}
+
+/// The PS press in flight, for the hold HUD. `None` when the button is up,
+/// when the SELECT + PS combo used the press, or when the press is not ours
+/// (lock not held and not armed: the shell already has the button, so
+/// nothing would go to the Xbox). The phase follows the real arm state, not
+/// the clock, so the HUD never says "Vita home" before the unlock happened.
+pub fn current_hold() -> Option<PsHold> {
+    if !LAST_PRESSED.load(Ordering::Relaxed) || CONSUMED_THIS_PRESS.load(Ordering::Relaxed) {
+        return None;
+    }
+    let start = PRESS_START_MS.load(Ordering::Relaxed);
+    if start == 0 {
+        return None;
+    }
+    let armed = ARMED_THIS_PRESS.load(Ordering::Relaxed);
+    if !armed && !IS_PS_LOCKED.load(Ordering::Relaxed) {
+        return None;
+    }
+    let held_ms = now_millis().saturating_sub(start);
+    Some(PsHold {
+        held_ms,
+        phase: hold_phase(held_ms, armed),
+    })
 }
 
 /// Spawn the fail-open watchdog once (idempotent). Pinned to CPU 1 — the RTC
@@ -331,4 +459,35 @@ fn apply_lock(locked: bool) {
     };
     LAST_APPLIED_LOCK.store(locked, Ordering::Relaxed);
     IS_PS_LOCKED.store(locked && result == 0, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+mod hold_hud_tests {
+    use super::*;
+
+    #[test]
+    fn bar_checkpoint_is_the_unlock() {
+        assert_eq!(hold_bar_fraction(0), 0.0);
+        assert_eq!(hold_bar_fraction(PS_HOLD_TO_VITA_MS), HOLD_BAR_CHECKPOINT);
+        assert!(hold_bar_fraction(PS_HOLD_TO_VITA_MS - 1) < HOLD_BAR_CHECKPOINT);
+    }
+
+    #[test]
+    fn bar_ends_at_the_quick_menu_and_stays_full() {
+        assert_eq!(hold_bar_fraction(PS_QUICK_MENU_MS), 1.0);
+        assert_eq!(hold_bar_fraction(PS_QUICK_MENU_MS + 5000), 1.0);
+        let mid = (PS_HOLD_TO_VITA_MS + PS_QUICK_MENU_MS) / 2;
+        assert!((hold_bar_fraction(mid) - 0.75).abs() < 0.01);
+    }
+
+    #[test]
+    fn phase_follows_arm_state_not_the_clock() {
+        assert_eq!(hold_phase(100, false), PsHoldPhase::XboxGuide);
+        assert_eq!(hold_phase(PS_TAP_MAX_MS, false), PsHoldPhase::XboxGuide);
+        assert_eq!(hold_phase(PS_TAP_MAX_MS + 1, false), PsHoldPhase::KeepHolding);
+        // Past the unlock time but the arm has not run yet: still waiting.
+        assert_eq!(hold_phase(PS_HOLD_TO_VITA_MS + 50, false), PsHoldPhase::KeepHolding);
+        assert_eq!(hold_phase(PS_HOLD_TO_VITA_MS, true), PsHoldPhase::VitaHome);
+        assert_eq!(hold_phase(PS_QUICK_MENU_MS, true), PsHoldPhase::VitaQuickMenu);
+    }
 }

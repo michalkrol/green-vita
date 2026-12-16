@@ -28,7 +28,11 @@ mode-select-home-subtitle = Juega desde tu Xbox de casa
 
 paused-resume = Volver al juego
 
-streaming-hold-back = Mantén SELECT para abrir el menú rápido
+streaming-menu-combo = Pulsa { $combo } para abrir el menú rápido
+banner-menu-combo = { $combo } = menú rápido
+banner-ps-captured = Capturar botón PS: SÍ · PS pulsar = guía de Xbox · PS mantener = inicio de Vita
+banner-ps-native = Capturar botón PS: NO · PS = inicio de Vita
+banner-select-game = SELECT por sí solo va al juego
 connecting-cancel = Pulsa Círculo para cancelar
 token-starting-sign-in = Iniciando sesión en Microsoft...
 token-at-uri = en { $uri }
@@ -94,9 +98,13 @@ paused-xbox-guide = Guía de Xbox
 paused-latency-test = Prueba de latencia
 paused-exit-stream = Salir del stream
 paused-quit-app = Cerrar app (LiveArea)
-paused-hint-view = Mantener SELECT = este menú
+paused-hint-menu-combo = { $combo } = este menú
 paused-hint-ps = PS pulsar = guía de Xbox · PS mantener = inicio de Vita
-streaming-ps-hold-hint = Suelta y vuelve a pulsar PS = inicio de Vita · sigue manteniendo = menú rápido de Vita
+ps-hold-release-now = Suelta ahora:
+ps-hold-keep-holding = Sigue manteniendo:
+ps-hold-xbox-guide = GUÍA DE XBOX
+ps-hold-vita-home = INICIO DE VITA
+ps-hold-quick-menu = MENÚ RÁPIDO DE VITA
 net-cap-advice = Prueba de red: { $mbps } Mbps, { $rtt } ms RTT — límite recomendado: { $kbps } kbps
 net-cap-apply = Aplicar límite
 net-cap-dismiss = Descartar
@@ -105,7 +113,9 @@ settings-swap-shoulders-sub = L/R actúan como LT/RT y las zonas táctiles de L2
 settings-rear-touch-sub = Las zonas del panel táctil trasero pulsan L2/R2/L3/R3. Desactívalo si sujetas la consola por detrás.
 settings-front-touch-sub = Las zonas de la pantalla pulsan L2/R2/L3/R3 en lugar de servir de puntero táctil para el juego.
 settings-ps-button-capture = Capturar botón PS
-settings-ps-button-capture-sub = Toque = guía de Xbox. Mantener, soltar y volver a pulsar = pantalla de inicio de Vita; seguir manteniendo = menú rápido de Vita. Desactivado = el botón PS funciona como siempre.
+settings-ps-button-capture-sub = Toque = guía de Xbox. Mantener hasta que la barra se vuelva azul y soltar = pantalla de inicio de Vita; seguir manteniendo = menú rápido de Vita. Desactivado = el botón PS funciona como siempre.
+settings-menu-shortcut = Menú rápido: { $combo }
+settings-menu-shortcut-sub = Abre el menú rápido durante el streaming: mantén SELECT y pulsa el segundo botón. SELECT por sí solo siempre va al juego. SELECT + PS requiere «Capturar botón PS».
 settings-section-controls = Controles
 settings-section-video = Vídeo
 settings-video-bitrate-cap = Límite de bitrate: { $kbps } kbps
@@ -118,7 +128,7 @@ settings-section-diagnostics = Diagnóstico
 settings-debug-off = Overlay de depuración: Desactivado
 settings-debug-minimal = Overlay de depuración: FPS + bitrate
 settings-debug-full = Overlay de depuración: Completo
-settings-debug-modes = Estadísticas en directo sobre la imagen. Con un overlay activo, el stream usa la visualización estándar (aprox. un fotograma, ~17 ms, más de latencia); se aplica en el siguiente stream.
+settings-debug-modes = Estadísticas en directo dibujadas en la propia imagen. El stream mantiene la visualización de baja latencia.
 settings-latency-test = Prueba de latencia
 settings-latency-test-sub = Muestra un cuadrado parpadeante y un cronómetro para grabar la Vita junto a la TV y medir el retraso.
 settings-section-about = Acerca de

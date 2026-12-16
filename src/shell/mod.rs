@@ -4,6 +4,7 @@ unsafe extern "C" {}
 
 pub(crate) mod direct_present;
 mod egui_painter;
+mod hud;
 pub(crate) mod netctl;
 pub(crate) mod netprobe;
 pub(crate) mod power;
@@ -15,6 +16,7 @@ use crate::input::{
     map_keyboard_event, map_pointer_event, map_stream_pointer_event, open_first_controller,
     read_gamepad_frame,
 };
+use crate::settings::MenuShortcut;
 use crate::streaming::audio::AudioRenderer;
 use crate::streaming::video::{STREAM_HEIGHT, STREAM_WIDTH};
 use crate::{App, AppState, InputCommand, NavigationCommand};
@@ -24,7 +26,12 @@ use std::time::{Duration, Instant};
 use surface::{HEIGHT, VitaSurface, WIDTH};
 use tokio::time::sleep;
 
-const PAUSE_HOLD_DURATION: Duration = Duration::from_millis(1500);
+/// Quick-menu combo latch (`apply_menu_combo`): after the combo fires, View
+/// and Menu stay withheld until both are released. Cleared whenever input is
+/// not flowing (paused or not streaming) -- the resume path then blocks
+/// input until the pad is neutral.
+static MENU_COMBO_LATCHED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 /// Scales `pixels_per_point` up so the UI reads legibly on the Vita's small screen.
 const UI_SCALE: f32 = 1.3;
 // D-Pad/left-stick auto-repeat: immediate on press, then repeating once held past the delay.
@@ -67,8 +74,9 @@ pub async fn run(mut app: App) -> Result<()> {
     crate::app::ui::fonts::configure(&egui_ctx);
     let start_time = Instant::now();
     let mut pointer_pos = egui::Pos2::ZERO;
-    let mut back_hold_since: Option<Instant> = None;
-    let mut relay_view_until: Option<Instant> = None;
+    // Quick-menu combo fired (on any input sample); the main loop sends the
+    // all-released frame and opens the menu.
+    let mut menu_combo_pending = false;
     let mut rear_touch_buttons = RearTouchButtons::default();
     let mut held_direction: Option<InputCommand> = None;
     let mut held_direction_since = Instant::now();
@@ -81,6 +89,7 @@ pub async fn run(mut app: App) -> Result<()> {
     // Perf-plan stage 2b: egui events accumulate across loop iterations; they
     // are consumed on UI frames and capped while the UI is skipped.
     let mut egui_events: Vec<egui::Event> = Vec::new();
+    let mut hud = hud::HudDriver::default();
 
     loop {
         let loop_started_at = Instant::now();
@@ -208,52 +217,15 @@ pub async fn run(mut app: App) -> Result<()> {
             None => held_direction = None,
         }
 
-        // Drives the top-left hold-progress ring in `build_ui`.
-        let mut hold_progress: Option<f32> = None;
-        // Back doubles as game input (View) and as the hold-to-pause gesture:
-        // withheld while held.  On short release, we replay the hold for
-        // exactly its duration so the game sees a proper press→release
-        // sequence.
-        let mut relay_back_as_view = false;
         // PS-button lock/gesture predicate: on only while actively streaming unpaused —
         // off in menus/lists, the pause overlay and Settings-over-stream (brainstorm §5),
         // where PS works natively.
         let streaming_unpaused =
             matches!(&app.state, AppState::Streaming(streaming) if !streaming.paused);
-        if streaming_unpaused {
-            // Check if we're still replaying a previous short press
-            if let Some(until) = relay_view_until {
-                if Instant::now() < until {
-                    relay_back_as_view = true;
-                } else {
-                    relay_view_until = None;
-                }
-            }
-            if back_button_held(controller.as_ref()) {
-                let held_since = *back_hold_since.get_or_insert_with(Instant::now);
-                // The Select long-press is the sole Select-based menu gesture
-                // (hold 1.5 s); a short press is replayed to the game as View
-                // on release below.
-                let elapsed = held_since.elapsed();
-                hold_progress = Some(
-                    (elapsed.as_secs_f32() / PAUSE_HOLD_DURATION.as_secs_f32()).clamp(0.0, 1.0),
-                );
-                if elapsed >= PAUSE_HOLD_DURATION {
-                    direct_commands.push(NavigationCommand::OpenPauseOverlay.into());
-                    back_hold_since = None;
-                    relay_view_until = None; // long press → no relay to game
-                }
-            } else if let Some(held_since) = back_hold_since.take() {
-                // Short press: replay the hold for exactly its duration
-                let elapsed = held_since.elapsed();
-                if elapsed < PAUSE_HOLD_DURATION {
-                    relay_view_until = Some(Instant::now() + elapsed);
-                    relay_back_as_view = true;
-                }
-            }
-        } else {
-            back_hold_since = None;
-        }
+        // SELECT goes to the game as View, untouched (0.5.47). The quick menu
+        // opens on a combo instead: SELECT + START is detected on every sample
+        // in `send_stream_gamepad_state`; SELECT + PS is checked below, after
+        // the PS-button tick.
 
         // PS-button gesture machine (brainstorm §5 phase 2): tap = Xbox guide
         // (same nexus pulse as the overlay row; session live is guaranteed since
@@ -269,6 +241,21 @@ pub async fn run(mut app: App) -> Result<()> {
             crate::ps_button::PsButtonTick::PassthroughArmed { .. } => {}
             crate::ps_button::PsButtonTick::Idle => {}
         }
+        // SELECT + PS quick-menu combo (needs the PS lock, i.e. capture on):
+        // PS down while SELECT is held, either order, before the hand-off to
+        // the Vita arms the passthrough (which drops the lock). The press is consumed so
+        // it fires no Xbox Guide and keeps the lock until released.
+        if streaming_unpaused
+            && app.settings.menu_combo() == MenuShortcut::SelectPs
+            && crate::ps_button::is_ps_locked()
+            && crate::ps_button::is_pressed()
+            && !crate::ps_button::press_consumed()
+            && back_button_held(controller.as_ref())
+        {
+            crate::ps_button::consume_press();
+            MENU_COMBO_LATCHED.store(true, std::sync::atomic::Ordering::Relaxed);
+            menu_combo_pending = true;
+        }
         // Watchdog guards the main thread while the lock may be held; arming
         // follows session liveness (Settings-over-stream keeps the session alive).
         crate::ps_button::set_watchdog_armed(app.state.streaming().is_some());
@@ -277,34 +264,50 @@ pub async fn run(mut app: App) -> Result<()> {
             app.handle_command(command).await?;
         }
 
-        send_stream_gamepad_state(
+        menu_combo_pending |= send_stream_gamepad_state(
             &mut app,
             controller.as_ref(),
             raw_joystick.as_ref(),
             &rear_touch_buttons,
-            relay_back_as_view,
         );
+        if std::mem::take(&mut menu_combo_pending) {
+            // Release everything on the console first: input stops while
+            // the menu is open, so the last state (View held) would stick.
+            if let Some(streaming) = app.state.streaming_mut() {
+                streaming.release_all_buttons();
+            }
+            app.handle_command(NavigationCommand::OpenPauseOverlay.into())
+                .await?;
+        }
 
         app.tick().await?;
         if let Some(streaming) = app.state.streaming_mut() {
             audio_renderer.submit_packets(streaming.take_audio_packets());
         }
-        // HUD hint for as long as the PS button is physically held (capture
-        // on, stream live): reflects the last 4 ms poll sample from
+        // PS hold HUD for as long as the PS button is physically held
+        // (capture on, stream live): reflects the last poll sample from
         // `ps_button::tick`.
-        let ps_hold_hint =
-            app.settings.ps_button_capture && streaming_unpaused && crate::ps_button::is_pressed();
+        let ps_hold = if app.settings.ps_button_capture && streaming_unpaused {
+            crate::ps_button::current_hold()
+        } else {
+            None
+        };
 
-        // Perf-plan stage 2b: while streaming unpaused with the video HUD off
-        // and no gesture pending, present the frame without running the UI
+        // Perf-plan stage 2b: while streaming unpaused with no menu, PS banner
+        // or UI-drawn overlay, present the frame without running the UI
         // toolkit (its work measured 1.3-1.5 ms per frame on the Vita). egui
         // events are carried over to the next UI frame.
-        let ui_needed = hold_progress.is_some()
-            || ps_hold_hint
+        let hud_drawn_by_decoder = crate::shell::direct_present::DIRECT_MODE
+            .load(std::sync::atomic::Ordering::Relaxed)
+            && surface.direct_framebuffers_active();
+        let ui_needed = ps_hold.is_some()
             || vita_ime_active
             || app.settings.latency_test_active()
             || !matches!(&app.state, AppState::Streaming(s) if !s.paused)
-            || app.settings.stream_debug_mode != crate::settings::StreamDebugMode::Off
+            // 0.5.47: the stats overlay needs the UI only when the decoder
+            // cannot draw it (direct present off, or buffers not up yet).
+            || (app.settings.stream_debug_mode != crate::settings::StreamDebugMode::Off
+                && !hud_drawn_by_decoder)
             || !app
                 .state
                 .streaming()
@@ -312,28 +315,25 @@ pub async fn run(mut app: App) -> Result<()> {
                 .unwrap_or(false);
         surface.sync_video_frame(app.state.streaming())?;
 
-        // 2b: in direct mode, do not run the egui pass while the hold-to-menu
-        // spinner is showing -- the video path keeps presenting the frame, so
-        // the screen stays on the game instead of going black. When the hold
-        // completes (paused) the menu presents through SDL as before.
-        let suppress_ui = crate::shell::direct_present::DIRECT_MODE
-            .load(std::sync::atomic::Ordering::Relaxed)
-            && hold_progress.is_some()
-            && !matches!(&app.state, AppState::Streaming(s) if s.paused);
-
         // B4 (2026-12-13): with no UI to draw, the decoder thread presents
         // each frame itself (IMMEDIATE) and this loop only polls input. Set
-        // every iteration, so opening a menu/HUD hands the display back to the
-        // SDL path on the next vblank.
+        // every iteration, so opening a menu or the PS banner hands the
+        // display back to the SDL path on the next vblank.
         let decoder_presents = crate::shell::direct_present::DIRECT_MODE
             .load(std::sync::atomic::Ordering::Relaxed)
-            && !(ui_needed && !suppress_ui)
+            && !ui_needed
             && matches!(&app.state, AppState::Streaming(s) if !s.paused)
             && surface.direct_framebuffers_active();
         crate::shell::direct_present::DECODER_PRESENTS
             .store(decoder_presents, std::sync::atomic::Ordering::Relaxed);
+        hud.update(
+            &app,
+            decoder_presents
+                && app.settings.stream_debug_mode != crate::settings::StreamDebugMode::Off,
+            UI_SCALE,
+        );
 
-        if ui_needed && !suppress_ui {
+        if ui_needed {
             let raw_input = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -355,7 +355,7 @@ pub async fn run(mut app: App) -> Result<()> {
             };
             let mut ui_commands = Vec::new();
             let full_output = egui_ctx.run(raw_input, |ctx| {
-                ui_commands = build_ui(ctx, &app, hold_progress, ps_hold_hint);
+                ui_commands = build_ui(ctx, &app, ps_hold);
             });
 
             for command in ui_commands {
@@ -404,15 +404,16 @@ pub async fn run(mut app: App) -> Result<()> {
             // something forces the egui pass -- latency test mode measured as
             // "slightly less responsive" for exactly this reason.
             event_pump.pump_events();
-            send_stream_gamepad_state(
+            menu_combo_pending |= send_stream_gamepad_state(
                 &mut app,
                 controller.as_ref(),
                 raw_joystick.as_ref(),
                 &rear_touch_buttons,
-                false,
             );
             let mut since_input_poll = Duration::ZERO;
-            while vblank_count() == vblank_at_start {
+            // A fired quick-menu combo ends the wait: the next iteration
+            // opens the menu at once.
+            while !menu_combo_pending && vblank_count() == vblank_at_start {
                 // Latency (2026-11-26): do not sit out the whole vblank when a
                 // new frame is already waiting. The pickup is the vblank phase,
                 // not vsync (the renderer has no PRESENTVSYNC), so breaking
@@ -429,12 +430,11 @@ pub async fn run(mut app: App) -> Result<()> {
                     // SDL controller state is refreshed independently of rendering. Events remain
                     // queued for the normal UI pass at the start of the next frame.
                     event_pump.pump_events();
-                    send_stream_gamepad_state(
+                    menu_combo_pending |= send_stream_gamepad_state(
                         &mut app,
                         controller.as_ref(),
                         raw_joystick.as_ref(),
                         &rear_touch_buttons,
-                        false,
                     );
                 }
             }
@@ -444,7 +444,7 @@ pub async fn run(mut app: App) -> Result<()> {
             // Other targets keep the original relative-deadline pacing.
             let frame_deadline = loop_started_at + TARGET_FRAME_TIME;
             if Instant::now() < frame_deadline {
-                while Instant::now() < frame_deadline {
+                while !menu_combo_pending && Instant::now() < frame_deadline {
                     let remaining = frame_deadline.saturating_duration_since(Instant::now());
                     sleep(remaining.min(STREAM_INPUT_POLL_INTERVAL)).await;
                     if Instant::now() >= frame_deadline {
@@ -452,12 +452,11 @@ pub async fn run(mut app: App) -> Result<()> {
                     }
 
                     event_pump.pump_events();
-                    send_stream_gamepad_state(
+                    menu_combo_pending |= send_stream_gamepad_state(
                         &mut app,
                         controller.as_ref(),
                         raw_joystick.as_ref(),
                         &rear_touch_buttons,
-                        false,
                     );
                 }
             } else {
@@ -484,8 +483,7 @@ fn send_stream_gamepad_state(
     controller: Option<&sdl2::controller::GameController>,
     raw_joystick: Option<&sdl2::joystick::Joystick>,
     rear_touch_buttons: &RearTouchButtons,
-    relay_back_as_view: bool,
-) {
+) -> bool {
     let paused = matches!(&app.state, AppState::Streaming(s) if s.paused);
     let just_resumed =
         WAS_PAUSED.swap(paused, std::sync::atomic::Ordering::Relaxed) && !paused;
@@ -498,10 +496,16 @@ fn send_stream_gamepad_state(
             streaming.rear_touch_enabled(settings),
             streaming.front_touch_auxiliary_buttons(settings),
         ),
-        _ => return,
+        _ => {
+            // No input flows while paused or outside a stream; the resume
+            // path blocks input until the pad is neutral, so the combo latch
+            // has nothing left to guard.
+            MENU_COMBO_LATCHED.store(false, std::sync::atomic::Ordering::Relaxed);
+            return false;
+        }
     };
     let AppState::Streaming(streaming) = &mut app.state else {
-        return;
+        return false;
     };
     let Some(mut frame) = read_gamepad_frame(
         controller,
@@ -510,7 +514,7 @@ fn send_stream_gamepad_state(
         rear_touch_enabled,
         front_touch_auxiliary_buttons,
     ) else {
-        return;
+        return false;
     };
 
     // After the pause menu closes, block input until the pad is neutral: the
@@ -519,7 +523,7 @@ fn send_stream_gamepad_state(
         if frame.is_neutral() {
             BLOCK_UNTIL_NEUTRAL.store(false, std::sync::atomic::Ordering::Relaxed);
         } else {
-            return;
+            return false;
         }
     }
 
@@ -527,7 +531,15 @@ fn send_stream_gamepad_state(
     // This is intentionally cheap and does not alter the frame contents or timing.
     crate::input::detect_and_note_button_press(&frame);
 
-    // Back is relayed separately after the hold gesture resolves.
-    frame.view = f32::from(relay_back_as_view);
+    // Quick-menu combo on this exact sample (every poll goes through here,
+    // so a quick SELECT + START cannot slip between samples). SELECT + START
+    // also applies when SELECT + PS is chosen but the PS lock is not held
+    // (capture failed open), so the menu always stays reachable.
+    let select_start = settings.menu_combo() == MenuShortcut::SelectStart
+        || !crate::ps_button::is_ps_locked();
+    let mut latched = MENU_COMBO_LATCHED.load(std::sync::atomic::Ordering::Relaxed);
+    let fired = crate::streaming::input::apply_menu_combo(&mut frame, select_start, &mut latched);
+    MENU_COMBO_LATCHED.store(latched, std::sync::atomic::Ordering::Relaxed);
     streaming.send_gamepad_frame(frame, settings);
+    fired
 }

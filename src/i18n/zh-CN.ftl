@@ -28,7 +28,11 @@ mode-select-home-subtitle = 从家中的 Xbox 串流
 
 paused-resume = 返回游戏
 
-streaming-hold-back = 按住 SELECT 打开快捷菜单
+streaming-menu-combo = 按 { $combo } 打开快捷菜单
+banner-menu-combo = { $combo } = 快捷菜单
+banner-ps-captured = 捕获 PS 键：开 · 轻按 PS = Xbox 指南 · 按住 PS = Vita 主屏幕
+banner-ps-native = 捕获 PS 键：关 · PS = Vita 主屏幕
+banner-select-game = 单独按 SELECT 会发送给游戏
 connecting-cancel = 按 ○ 键取消
 token-starting-sign-in = 正在启动 Microsoft 登录...
 token-at-uri = 在 { $uri }
@@ -94,9 +98,13 @@ paused-xbox-guide = Xbox 指南
 paused-latency-test = 延迟测试
 paused-exit-stream = 退出串流
 paused-quit-app = 退出应用（LiveArea）
-paused-hint-view = 按住 SELECT = 此菜单
+paused-hint-menu-combo = { $combo } = 此菜单
 paused-hint-ps = 轻按 PS = Xbox 指南 · 按住 PS = Vita 主屏幕
-streaming-ps-hold-hint = 松开后再按 PS = Vita 主屏幕 · 继续按住 = Vita 快捷菜单
+ps-hold-release-now = 现在松开：
+ps-hold-keep-holding = 继续按住：
+ps-hold-xbox-guide = Xbox 指南
+ps-hold-vita-home = Vita 主屏幕
+ps-hold-quick-menu = Vita 快捷菜单
 net-cap-advice = 网络检测：{ $mbps } Mbps，RTT { $rtt } ms — 建议上限：{ $kbps } kbps
 net-cap-apply = 应用上限
 net-cap-dismiss = 关闭
@@ -105,7 +113,9 @@ settings-swap-shoulders-sub = L/R 作为 LT/RT，L2/R2 的触控区域作为 LB/
 settings-rear-touch-sub = 背面触控板的区域按下 L2/R2/L3/R3。如果握持背面，请关闭。
 settings-front-touch-sub = 屏幕区域按下 L2/R2/L3/R3，而不是作为游戏的触控指针。
 settings-ps-button-capture = 捕获 PS 键
-settings-ps-button-capture-sub = 轻按 = Xbox 指南。长按、松开再按一次 = Vita 主屏幕；继续按住 = Vita 快捷菜单。关闭 = PS 键照常工作。
+settings-ps-button-capture-sub = 轻按 = Xbox 指南。按住直到进度条变蓝再松开 = Vita 主屏幕；继续按住 = Vita 快捷菜单。关闭 = PS 键照常工作。
+settings-menu-shortcut = 快捷菜单：{ $combo }
+settings-menu-shortcut-sub = 串流时打开快捷菜单：按住 SELECT，再按第二个键。单独按 SELECT 始终发送给游戏。SELECT + PS 需要开启“捕获 PS 键”。
 settings-section-controls = 操作
 settings-section-video = 视频
 settings-video-bitrate-cap = 码率上限：{ $kbps } kbps
@@ -118,7 +128,7 @@ settings-section-diagnostics = 诊断
 settings-debug-off = 调试叠加层：关闭
 settings-debug-minimal = 调试叠加层：FPS + 码率
 settings-debug-full = 调试叠加层：完整
-settings-debug-modes = 在画面上显示实时统计。叠加层开启时，串流使用标准显示路径（多约一帧、约 17 ms 的延迟）；从下一次串流起生效。
+settings-debug-modes = 实时统计直接绘制在画面中。串流保持低延迟显示路径。
 settings-latency-test = 延迟测试
 settings-latency-test-sub = 显示闪烁的方块和秒表，用于在电视旁拍摄 Vita 并测量延迟。
 settings-section-about = 关于

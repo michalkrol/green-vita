@@ -28,7 +28,11 @@ mode-select-home-subtitle = Von deiner Xbox zu Hause streamen
 
 paused-resume = Zurück zum Spiel
 
-streaming-hold-back = SELECT gedrückt halten, um das Schnellmenü zu öffnen
+streaming-menu-combo = { $combo } drücken, um das Schnellmenü zu öffnen
+banner-menu-combo = { $combo } = Schnellmenü
+banner-ps-captured = PS-Taste abfangen: AN · PS tippen = Xbox-Guide · PS halten = Vita-Startbildschirm
+banner-ps-native = PS-Taste abfangen: AUS · PS = Vita-Startbildschirm
+banner-select-game = SELECT allein geht an das Spiel
 connecting-cancel = Kreis drücken zum Abbrechen
 token-starting-sign-in = Microsoft-Anmeldung wird gestartet...
 token-at-uri = unter { $uri }
@@ -94,9 +98,13 @@ paused-xbox-guide = Xbox-Guide
 paused-latency-test = Latenztest
 paused-exit-stream = Stream beenden
 paused-quit-app = App beenden (LiveArea)
-paused-hint-view = SELECT halten = dieses Menü
+paused-hint-menu-combo = { $combo } = dieses Menü
 paused-hint-ps = PS tippen = Xbox-Guide · PS halten = Vita-Startbildschirm
-streaming-ps-hold-hint = Loslassen, dann PS erneut drücken = Vita-Startbildschirm · weiter halten = Vita-Schnellmenü
+ps-hold-release-now = Jetzt loslassen:
+ps-hold-keep-holding = Weiter halten:
+ps-hold-xbox-guide = XBOX-GUIDE
+ps-hold-vita-home = VITA-STARTBILDSCHIRM
+ps-hold-quick-menu = VITA-SCHNELLMENÜ
 net-cap-advice = Verbindungstest: { $mbps } Mbit/s, { $rtt } ms RTT — empfohlenes Limit: { $kbps } kbit/s
 net-cap-apply = Limit übernehmen
 net-cap-dismiss = Schließen
@@ -105,7 +113,9 @@ settings-swap-shoulders-sub = L/R wirken als LT/RT, die Touch-Zonen für L2/R2 a
 settings-rear-touch-sub = Die Zonen des hinteren Touchpads drücken L2/R2/L3/R3. Ausschalten, wenn du die Rückseite festhältst.
 settings-front-touch-sub = Die Zonen des Bildschirms drücken L2/R2/L3/R3, statt als Touch-Zeiger für das Spiel zu dienen.
 settings-ps-button-capture = PS-Taste abfangen
-settings-ps-button-capture-sub = Tippen = Xbox-Guide. Halten, loslassen und erneut drücken = Vita-Startbildschirm; weiter halten = Vita-Schnellmenü. Aus = die PS-Taste funktioniert wie gewohnt.
+settings-ps-button-capture-sub = Tippen = Xbox-Guide. Halten, bis der Balken blau wird, dann loslassen = Vita-Startbildschirm; weiter halten = Vita-Schnellmenü. Aus = die PS-Taste funktioniert wie gewohnt.
+settings-menu-shortcut = Schnellmenü: { $combo }
+settings-menu-shortcut-sub = Öffnet das Schnellmenü während des Streams: SELECT halten, dann die zweite Taste drücken. SELECT allein geht immer an das Spiel. SELECT + PS erfordert „PS-Taste abfangen“.
 settings-section-controls = Steuerung
 settings-section-video = Video
 settings-video-bitrate-cap = Bitrate-Limit: { $kbps } kbit/s
@@ -118,7 +128,7 @@ settings-section-diagnostics = Diagnose
 settings-debug-off = Debug-Overlay: Aus
 settings-debug-minimal = Debug-Overlay: FPS + Bitrate
 settings-debug-full = Debug-Overlay: Vollständig
-settings-debug-modes = Live-Statistiken über dem Bild. Solange ein Overlay an ist, nutzt der Stream den normalen Anzeigeweg (etwa ein Bild, ~17 ms, mehr Latenz); gilt ab dem nächsten Stream.
+settings-debug-modes = Live-Statistiken, direkt ins Bild gezeichnet. Der Stream bleibt auf dem latenzarmen Anzeigeweg.
 settings-latency-test = Latenztest
 settings-latency-test-sub = Zeigt ein blinkendes Quadrat und eine Stoppuhr, um die Vita neben dem Fernseher zu filmen und die Verzögerung zu messen.
 settings-section-about = Info

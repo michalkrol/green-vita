@@ -73,10 +73,11 @@ All settings are saved in `ux0:data/xcloud-rust/settings.json`.
 | | Rear touch for L2/R2/L3/R3 | The rear touchpad's zones press L2/R2/L3/R3. Turn off if you grip the back. |
 | | Front touch for L2/R2/L3/R3 | The front screen's zones press those buttons instead of acting as a touch pointer. |
 | Controls | Swap bumpers and triggers (all games) | The same swap for every stream, home included. |
-| | Capture PS button | Tap = Xbox guide. Hold, release and press again = Vita home screen; keep holding = the Vita's Quick Menu. Off = the PS button behaves as usual. The in-stream menu opens with SELECT held for 1.5 s (a short SELECT press goes to the game as View). |
+| | Capture PS button | Tap = Xbox guide. Hold until the on-screen bar turns blue (0.4 s), then let go = Vita home screen; keep holding = the Vita's Quick Menu. Off (default) = the PS button behaves as usual. |
+| | Quick menu: SELECT + START / SELECT + PS | The button combo that opens the in-stream menu: hold SELECT, then press the second button (it is not sent to the game). SELECT on its own always goes to the game as View, held for as long as you hold it (scoreboards, action menus). SELECT + PS can be picked only while Capture PS button is on; with capture off, SELECT + START applies. The connecting screen shows the combo that applies and whether PS is captured. |
 | Video | Bitrate cap | Upper limit for the video stream: none, or 500-8000 kbps (Left/Right to change). **Default 5000 kbps**: the Vita's 960x544 screen gains little above it, and lower limits help when the picture breaks up on weak Wi-Fi. "None" lets the console choose (it can send more, in bursts). Next stream. |
 | | Loss repair: Auto / Off | Auto briefly holds a damaged frame (up to ~45 ms) while lost packets are resent, only when resends arrive in time on your connection; Off shows the damage and waits for a keyframe. Live. |
-| Diagnostics | Debug overlay: Off / FPS + bitrate / Full | Live statistics over the picture. While on, the stream uses the standard display path (~1 frame more latency). Next stream. |
+| Diagnostics | Debug overlay: Off / FPS + bitrate / Full | Live statistics drawn into the picture (outlined text, no panel). The stream keeps the low-latency display path, so the numbers show what you get with the overlay off. Live. |
 
 ### Advanced settings (settings.json only)
 
@@ -94,7 +95,7 @@ fix it in `settings.invalid.json` and copy it back.
 | `region_bypass_ip` | `null` | **xCloud region bypass.** A public IPv4/IPv6 address in a country where xCloud is available, e.g. `"203.0.113.7"`. The xCloud sign-in sends it as `X-Forwarded-For`, so xCloud serves you as if you were there. Home streaming never uses it. Applies at the next app start; `null` = off. **At your own risk**: the same risks as a VPN for xCloud, including breaking Microsoft's terms of use. If the cloud catalogue stays empty, the address was not accepted. |
 | `home_console_ip` | `null` | LAN IPv4 of your console, e.g. `"192.168.0.123"`. Home streams connect to it directly instead of through your router. |
 | `twcc_feedback` | `"Auto"` | Congestion feedback to the sender: `Auto` (on for cloud, off for home), `On`, `Off`. Next stream. |
-| `direct_present` | `true` | Low-latency display (decodes straight into the screen buffer). Turned off automatically while a debug overlay is on. |
+| `direct_present` | `true` | Low-latency display (decodes straight into the screen buffer). The debug overlay is drawn into the frames on this path too. |
 | `decoder_drain` | `1` | Restarts the hardware decoder before a keyframe when it holds extra pictures, so latency the decoder built up does not stay. `0` = off. |
 | `low_delay_mode` | `2` | Decoder low-delay mode. `2` = the hardware decoder hands out each picture as soon as it is decoded instead of holding 5 back: about 72 ms less delay (measured). `-1` = off (the decoder's normal 5-picture hold). `4` is partial, `6` behaves like `2`. Needs `videodec_config` `2`. Next stream start. See [docs/DECODER-LOW-DELAY.md](docs/DECODER-LOW-DELAY.md). |
 | `videodec_config` | `2` | Puts the decoder in the mode that accepts `low_delay_mode`; leave at `2`. `-1` = not called. Next stream start. |

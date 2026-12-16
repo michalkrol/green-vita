@@ -28,7 +28,11 @@ mode-select-home-subtitle = Graj ze swojego Xboxa w domu
 
 paused-resume = Wróć do gry
 
-streaming-hold-back = Przytrzymaj SELECT, aby otworzyć szybkie menu
+streaming-menu-combo = Naciśnij { $combo }, aby otworzyć szybkie menu
+banner-menu-combo = { $combo } = szybkie menu
+banner-ps-captured = Przechwytywanie PS: WŁĄCZONE · PS krótko = przewodnik Xbox · PS przytrzymaj = ekran główny Vity
+banner-ps-native = Przechwytywanie PS: WYŁĄCZONE · PS = ekran główny Vity
+banner-select-game = Sam SELECT trafia do gry
 connecting-cancel = Naciśnij Kółko, aby anulować
 token-starting-sign-in = Rozpoczynanie logowania Microsoft...
 token-at-uri = na { $uri }
@@ -94,9 +98,13 @@ paused-xbox-guide = Przewodnik Xbox
 paused-latency-test = Test opóźnienia
 paused-exit-stream = Zakończ stream
 paused-quit-app = Zamknij aplikację (LiveArea)
-paused-hint-view = Przytrzymaj SELECT = to menu
+paused-hint-menu-combo = { $combo } = to menu
 paused-hint-ps = PS krótko = przewodnik Xbox · PS przytrzymaj = ekran główny Vity
-streaming-ps-hold-hint = Puść i naciśnij PS ponownie = ekran główny Vity · trzymaj dalej = szybkie menu Vity
+ps-hold-release-now = Puść teraz:
+ps-hold-keep-holding = Trzymaj dalej:
+ps-hold-xbox-guide = PRZEWODNIK XBOX
+ps-hold-vita-home = EKRAN GŁÓWNY VITY
+ps-hold-quick-menu = SZYBKIE MENU VITY
 net-cap-advice = Test łącza: { $mbps } Mb/s, { $rtt } ms RTT — sugerowany limit: { $kbps } kb/s
 net-cap-apply = Zastosuj limit
 net-cap-dismiss = Odrzuć
@@ -105,7 +113,9 @@ settings-swap-shoulders-sub = L/R działają jak LT/RT, a strefy dotykowe L2/R2 
 settings-rear-touch-sub = Strefy tylnego panelu dotykowego naciskają L2/R2/L3/R3. Wyłącz, jeśli trzymasz konsolę za tył.
 settings-front-touch-sub = Strefy ekranu naciskają L2/R2/L3/R3 zamiast działać jak wskaźnik dotykowy w grze.
 settings-ps-button-capture = Przechwytuj przycisk PS
-settings-ps-button-capture-sub = Dotknięcie = przewodnik Xbox. Przytrzymaj, puść i naciśnij ponownie = ekran główny Vity; trzymaj dłużej = szybkie menu Vity. Wyłączone = przycisk PS działa jak zwykle.
+settings-ps-button-capture-sub = Dotknięcie = przewodnik Xbox. Przytrzymaj, aż pasek zmieni kolor na niebieski, i puść = ekran główny Vity; trzymaj dłużej = szybkie menu Vity. Wyłączone = przycisk PS działa jak zwykle.
+settings-menu-shortcut = Szybkie menu: { $combo }
+settings-menu-shortcut-sub = Otwiera szybkie menu podczas streamu: przytrzymaj SELECT, potem naciśnij drugi przycisk. Sam SELECT zawsze trafia do gry. SELECT + PS wymaga opcji „Przechwytuj przycisk PS”.
 settings-section-controls = Sterowanie
 settings-section-video = Wideo
 settings-video-bitrate-cap = Limit bitrate: { $kbps } kb/s
@@ -118,7 +128,7 @@ settings-section-diagnostics = Diagnostyka
 settings-debug-off = Nakładka debugowania: Wyłączona
 settings-debug-minimal = Nakładka debugowania: FPS + bitrate
 settings-debug-full = Nakładka debugowania: Pełna
-settings-debug-modes = Statystyki na żywo na obrazie. Gdy nakładka jest włączona, stream używa standardowego wyświetlania (ok. jedna klatka, ~17 ms, większe opóźnienie); działa od następnego streamu.
+settings-debug-modes = Statystyki na żywo rysowane bezpośrednio w obrazie. Stream zostaje na ścieżce wyświetlania o niskim opóźnieniu.
 settings-latency-test = Test opóźnienia
 settings-latency-test-sub = Pokazuje migający kwadrat i stoper, aby nagrać Vitę obok telewizora i zmierzyć opóźnienie.
 settings-section-about = Informacje

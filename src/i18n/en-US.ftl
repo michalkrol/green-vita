@@ -26,11 +26,19 @@ paused-xbox-guide = Xbox guide
 paused-latency-test = Latency test
 paused-exit-stream = Exit stream
 paused-quit-app = Quit app (LiveArea)
-paused-hint-view = Hold SELECT = this menu
+paused-hint-menu-combo = { $combo } = this menu
 paused-hint-ps = PS tap = Xbox guide · PS hold = Vita home
 
-streaming-hold-back = Hold SELECT to open the quick menu
-streaming-ps-hold-hint = Release, then press PS again = Vita home · keep holding = Vita Quick Menu
+streaming-menu-combo = Press { $combo } to open the quick menu
+banner-menu-combo = { $combo } = quick menu
+banner-ps-captured = PS capture ON · PS tap = Xbox guide · PS hold = Vita home
+banner-ps-native = PS capture OFF · PS = Vita home screen
+banner-select-game = SELECT on its own goes to the game
+ps-hold-release-now = Release now for
+ps-hold-keep-holding = Keep holding for
+ps-hold-xbox-guide = XBOX GUIDE
+ps-hold-vita-home = PS VITA HOME
+ps-hold-quick-menu = VITA QUICK MENU
 connecting-cancel = Press Circle to cancel
 token-starting-sign-in = Starting Microsoft sign-in...
 token-at-uri = at { $uri }
@@ -107,7 +115,9 @@ settings-rear-touch-sub = The rear touchpad's zones press L2/R2/L3/R3. Turn off 
 settings-front-touch-auxiliary-buttons = Front touch for L2/R2/L3/R3
 settings-front-touch-sub = The front screen's zones press L2/R2/L3/R3 instead of acting as a touch pointer for the game.
 settings-ps-button-capture = Capture PS button
-settings-ps-button-capture-sub = Tap = Xbox guide. Hold, release and press again = Vita home screen; keep holding = Vita Quick Menu. Off = the PS button works as usual.
+settings-ps-button-capture-sub = Tap = Xbox guide. Hold until the bar turns blue, then let go = Vita home screen; keep holding = Vita Quick Menu. Off = the PS button works as usual.
+settings-menu-shortcut = Quick menu: { $combo }
+settings-menu-shortcut-sub = Opens the quick menu while streaming: hold SELECT, then press the second button. SELECT on its own always goes to the game. SELECT + PS needs “Capture PS button”.
 settings-video-bitrate-cap = Bitrate cap: { $kbps } kbps
 settings-video-bitrate-nocap = Bitrate cap: none
 settings-bitrate = Upper limit for the video stream (Left/Right to change). Lower it if the picture breaks up on weak Wi-Fi; the screen is 960x544, so above ~5000 kbps gains little. Applies from the next stream.
@@ -117,7 +127,7 @@ settings-repair-window = Auto briefly holds a damaged frame (up to ~45 ms) while
 settings-debug-off = Debug overlay: Off
 settings-debug-minimal = Debug overlay: FPS + bitrate
 settings-debug-full = Debug overlay: Full
-settings-debug-modes = Live stream statistics over the picture. While an overlay is on, the stream uses the standard display path (about one frame, ~17 ms, more latency); applies from the next stream.
+settings-debug-modes = Live stream statistics drawn into the picture. The stream keeps the low-latency display path.
 settings-latency-test = Latency test
 settings-latency-test-sub = Shows a blinking square and a stopwatch to film the Vita next to the TV and measure delay.
 settings-section-controls = Controls

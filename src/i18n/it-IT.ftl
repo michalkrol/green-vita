@@ -28,7 +28,11 @@ mode-select-home-subtitle = Gioca dalla tua Xbox di casa
 
 paused-resume = Torna al gioco
 
-streaming-hold-back = Tieni premuto SELECT per aprire il menu rapido
+streaming-menu-combo = Premi { $combo } per aprire il menu rapido
+banner-menu-combo = { $combo } = menu rapido
+banner-ps-captured = Cattura tasto PS: ATTIVA · PS breve = guida Xbox · PS tenuto = schermata Home Vita
+banner-ps-native = Cattura tasto PS: DISATTIVA · PS = schermata Home Vita
+banner-select-game = SELECT da solo va al gioco
 connecting-cancel = Premi Cerchio per annullare
 token-starting-sign-in = Avvio accesso Microsoft...
 token-at-uri = su { $uri }
@@ -94,9 +98,13 @@ paused-xbox-guide = Guida Xbox
 paused-latency-test = Test di latenza
 paused-exit-stream = Esci dallo stream
 paused-quit-app = Chiudi app (LiveArea)
-paused-hint-view = Tieni premuto SELECT = questo menu
+paused-hint-menu-combo = { $combo } = questo menu
 paused-hint-ps = PS breve = guida Xbox · PS tenuto = schermata Home Vita
-streaming-ps-hold-hint = Rilascia e premi di nuovo PS = schermata Home Vita · continua a tenere = menu rapido della Vita
+ps-hold-release-now = Rilascia ora:
+ps-hold-keep-holding = Continua a tenere:
+ps-hold-xbox-guide = GUIDA XBOX
+ps-hold-vita-home = HOME VITA
+ps-hold-quick-menu = MENU RAPIDO VITA
 net-cap-advice = Test rete: { $mbps } Mbps, { $rtt } ms RTT — limite consigliato: { $kbps } kbps
 net-cap-apply = Applica limite
 net-cap-dismiss = Ignora
@@ -105,7 +113,9 @@ settings-swap-shoulders-sub = L/R funzionano come LT/RT e le zone touch di L2/R2
 settings-rear-touch-sub = Le zone del touchpad posteriore premono L2/R2/L3/R3. Disattivalo se impugni il retro.
 settings-front-touch-sub = Le zone dello schermo premono L2/R2/L3/R3 invece di fare da puntatore touch per il gioco.
 settings-ps-button-capture = Cattura tasto PS
-settings-ps-button-capture-sub = Tocco = guida Xbox. Tieni, rilascia e premi di nuovo = schermata Home della Vita; continua a tenere = menu rapido della Vita. Off = il tasto PS funziona normalmente.
+settings-ps-button-capture-sub = Tocco = guida Xbox. Tieni premuto finché la barra diventa blu, poi rilascia = schermata Home della Vita; continua a tenere = menu rapido della Vita. Off = il tasto PS funziona normalmente.
+settings-menu-shortcut = Menu rapido: { $combo }
+settings-menu-shortcut-sub = Apre il menu rapido durante lo streaming: tieni premuto SELECT, poi premi il secondo tasto. SELECT da solo va sempre al gioco. SELECT + PS richiede «Cattura tasto PS».
 settings-section-controls = Comandi
 settings-section-video = Video
 settings-video-bitrate-cap = Limite bitrate: { $kbps } kbps
@@ -118,7 +128,7 @@ settings-section-diagnostics = Diagnostica
 settings-debug-off = Overlay di debug: Off
 settings-debug-minimal = Overlay di debug: FPS + bitrate
 settings-debug-full = Overlay di debug: Completo
-settings-debug-modes = Statistiche in tempo reale sopra l'immagine. Con un overlay attivo lo stream usa la visualizzazione standard (circa un fotogramma, ~17 ms, di latenza in più); vale dal prossimo stream.
+settings-debug-modes = Statistiche in tempo reale disegnate direttamente nell'immagine. Lo stream resta sulla visualizzazione a bassa latenza.
 settings-latency-test = Test di latenza
 settings-latency-test-sub = Mostra un quadrato lampeggiante e un cronometro per filmare la Vita accanto alla TV e misurare il ritardo.
 settings-section-about = Informazioni
