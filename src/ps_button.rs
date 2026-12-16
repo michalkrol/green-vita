@@ -275,6 +275,95 @@ pub fn press_consumed() -> bool {
     CONSUMED_THIS_PRESS.load(Ordering::Relaxed)
 }
 
+/// Total hold after which the Vita shell opens its own Quick Menu. That is
+/// the shell's timer, not ours (it runs from the unlock at
+/// `PS_HOLD_TO_VITA_MS`), so this is an estimate used only to time the
+/// end of the HUD progress bar.
+pub const PS_QUICK_MENU_MS: i64 = 2000;
+
+/// What letting go of the PS button would do right now (HUD only).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PsHoldPhase {
+    /// Release fires the Xbox guide (tap window).
+    XboxGuide,
+    /// Dead zone between the tap window and the unlock: release does
+    /// nothing, keep holding for the Vita home screen.
+    KeepHolding,
+    /// Unlocked: release lands on the Vita home screen.
+    VitaHome,
+    /// Held past the shell's long-press: its Quick Menu is opening.
+    VitaQuickMenu,
+}
+
+/// The PS press in flight, as the hold HUD shows it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PsHold {
+    pub held_ms: i64,
+    pub phase: PsHoldPhase,
+}
+
+impl PsHold {
+    /// Progress bar fill, 0..=1. See `hold_bar_fraction`.
+    pub fn bar_fraction(&self) -> f32 {
+        hold_bar_fraction(self.held_ms)
+    }
+}
+
+/// Fraction of the bar where the hold switches from Xbox to Vita.
+pub const HOLD_BAR_CHECKPOINT: f32 = 0.5;
+
+/// Piecewise bar timing: the first half covers the hold up to the unlock,
+/// the second half the rest of the way to the Quick Menu, so the Xbox→Vita
+/// checkpoint always sits in the middle of the bar.
+pub fn hold_bar_fraction(held_ms: i64) -> f32 {
+    let held = held_ms.max(0) as f32;
+    let unlock = PS_HOLD_TO_VITA_MS as f32;
+    if held < unlock {
+        return HOLD_BAR_CHECKPOINT * held / unlock;
+    }
+    let rest = (PS_QUICK_MENU_MS - PS_HOLD_TO_VITA_MS) as f32;
+    let past = ((held - unlock) / rest).min(1.0);
+    HOLD_BAR_CHECKPOINT + (1.0 - HOLD_BAR_CHECKPOINT) * past
+}
+
+fn hold_phase(held_ms: i64, armed: bool) -> PsHoldPhase {
+    if armed {
+        if held_ms >= PS_QUICK_MENU_MS {
+            PsHoldPhase::VitaQuickMenu
+        } else {
+            PsHoldPhase::VitaHome
+        }
+    } else if held_ms <= PS_TAP_MAX_MS {
+        PsHoldPhase::XboxGuide
+    } else {
+        PsHoldPhase::KeepHolding
+    }
+}
+
+/// The PS press in flight, for the hold HUD. `None` when the button is up,
+/// when the SELECT + PS combo used the press, or when the press is not ours
+/// (lock not held and not armed: the shell already has the button, so
+/// nothing would go to the Xbox). The phase follows the real arm state, not
+/// the clock, so the HUD never says "Vita home" before the unlock happened.
+pub fn current_hold() -> Option<PsHold> {
+    if !LAST_PRESSED.load(Ordering::Relaxed) || CONSUMED_THIS_PRESS.load(Ordering::Relaxed) {
+        return None;
+    }
+    let start = PRESS_START_MS.load(Ordering::Relaxed);
+    if start == 0 {
+        return None;
+    }
+    let armed = ARMED_THIS_PRESS.load(Ordering::Relaxed);
+    if !armed && !IS_PS_LOCKED.load(Ordering::Relaxed) {
+        return None;
+    }
+    let held_ms = now_millis().saturating_sub(start);
+    Some(PsHold {
+        held_ms,
+        phase: hold_phase(held_ms, armed),
+    })
+}
+
 /// Spawn the fail-open watchdog once (idempotent). Pinned to CPU 1 — the RTC
 /// core — because the main thread lives on CPU 0 and a same-core watchdog
 /// would starve if the main thread spin-hangs (brainstorm §6). The pin is
@@ -361,4 +450,35 @@ fn apply_lock(locked: bool) {
     };
     LAST_APPLIED_LOCK.store(locked, Ordering::Relaxed);
     IS_PS_LOCKED.store(locked && result == 0, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+mod hold_hud_tests {
+    use super::*;
+
+    #[test]
+    fn bar_checkpoint_is_the_unlock() {
+        assert_eq!(hold_bar_fraction(0), 0.0);
+        assert_eq!(hold_bar_fraction(PS_HOLD_TO_VITA_MS), HOLD_BAR_CHECKPOINT);
+        assert!(hold_bar_fraction(PS_HOLD_TO_VITA_MS - 1) < HOLD_BAR_CHECKPOINT);
+    }
+
+    #[test]
+    fn bar_ends_at_the_quick_menu_and_stays_full() {
+        assert_eq!(hold_bar_fraction(PS_QUICK_MENU_MS), 1.0);
+        assert_eq!(hold_bar_fraction(PS_QUICK_MENU_MS + 5000), 1.0);
+        let mid = (PS_HOLD_TO_VITA_MS + PS_QUICK_MENU_MS) / 2;
+        assert!((hold_bar_fraction(mid) - 0.75).abs() < 0.01);
+    }
+
+    #[test]
+    fn phase_follows_arm_state_not_the_clock() {
+        assert_eq!(hold_phase(100, false), PsHoldPhase::XboxGuide);
+        assert_eq!(hold_phase(PS_TAP_MAX_MS, false), PsHoldPhase::XboxGuide);
+        assert_eq!(hold_phase(PS_TAP_MAX_MS + 1, false), PsHoldPhase::KeepHolding);
+        // Past the unlock time but the arm has not run yet: still waiting.
+        assert_eq!(hold_phase(PS_HOLD_TO_VITA_MS + 50, false), PsHoldPhase::KeepHolding);
+        assert_eq!(hold_phase(PS_HOLD_TO_VITA_MS, true), PsHoldPhase::VitaHome);
+        assert_eq!(hold_phase(PS_QUICK_MENU_MS, true), PsHoldPhase::VitaQuickMenu);
+    }
 }

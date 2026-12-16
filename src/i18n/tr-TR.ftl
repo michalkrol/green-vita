@@ -100,7 +100,11 @@ paused-exit-stream = Yayından çık
 paused-quit-app = Uygulamadan çık (LiveArea)
 paused-hint-menu-combo = { $combo } = bu menü
 paused-hint-ps = PS kısa bas = Xbox rehberi · PS basılı tut = Vita ana ekranı
-streaming-ps-hold-hint = Bırakıp PS tuşuna tekrar basın = Vita ana ekranı · basılı tutmaya devam = Vita hızlı menüsü
+ps-hold-release-now = Şimdi bırakın:
+ps-hold-keep-holding = Basılı tutmaya devam:
+ps-hold-xbox-guide = XBOX REHBERİ
+ps-hold-vita-home = VITA ANA EKRANI
+ps-hold-quick-menu = VITA HIZLI MENÜSÜ
 net-cap-advice = Bağlantı testi: { $mbps } Mbps, { $rtt } ms RTT — önerilen sınır: { $kbps } kbps
 net-cap-apply = Sınırı uygula
 net-cap-dismiss = Kapat

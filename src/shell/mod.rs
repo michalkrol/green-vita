@@ -282,17 +282,20 @@ pub async fn run(mut app: App) -> Result<()> {
         if let Some(streaming) = app.state.streaming_mut() {
             audio_renderer.submit_packets(streaming.take_audio_packets());
         }
-        // HUD hint for as long as the PS button is physically held (capture
-        // on, stream live): reflects the last 4 ms poll sample from
+        // PS hold HUD for as long as the PS button is physically held
+        // (capture on, stream live): reflects the last poll sample from
         // `ps_button::tick`.
-        let ps_hold_hint =
-            app.settings.ps_button_capture && streaming_unpaused && crate::ps_button::is_pressed();
+        let ps_hold = if app.settings.ps_button_capture && streaming_unpaused {
+            crate::ps_button::current_hold()
+        } else {
+            None
+        };
 
         // Perf-plan stage 2b: while streaming unpaused with the video HUD off
         // and no gesture pending, present the frame without running the UI
         // toolkit (its work measured 1.3-1.5 ms per frame on the Vita). egui
         // events are carried over to the next UI frame.
-        let ui_needed = ps_hold_hint
+        let ui_needed = ps_hold.is_some()
             || vita_ime_active
             || app.settings.latency_test_active()
             || !matches!(&app.state, AppState::Streaming(s) if !s.paused)
@@ -338,7 +341,7 @@ pub async fn run(mut app: App) -> Result<()> {
             };
             let mut ui_commands = Vec::new();
             let full_output = egui_ctx.run(raw_input, |ctx| {
-                ui_commands = build_ui(ctx, &app, ps_hold_hint);
+                ui_commands = build_ui(ctx, &app, ps_hold);
             });
 
             for command in ui_commands {

@@ -100,7 +100,11 @@ paused-exit-stream = Quitter le stream
 paused-quit-app = Quitter l'appli (LiveArea)
 paused-hint-menu-combo = { $combo } = ce menu
 paused-hint-ps = PS bref = guide Xbox · PS maintenu = écran d'accueil Vita
-streaming-ps-hold-hint = Relâchez puis réappuyez sur PS = écran d'accueil Vita · maintenez = menu rapide de la Vita
+ps-hold-release-now = Relâchez maintenant :
+ps-hold-keep-holding = Maintenez encore :
+ps-hold-xbox-guide = GUIDE XBOX
+ps-hold-vita-home = ACCUEIL VITA
+ps-hold-quick-menu = MENU RAPIDE VITA
 net-cap-advice = Test réseau : { $mbps } Mbit/s, { $rtt } ms RTT — limite conseillée : { $kbps } kbit/s
 net-cap-apply = Appliquer la limite
 net-cap-dismiss = Ignorer

@@ -116,7 +116,7 @@ fn build_debug_rows(status: &str, settings: &crate::settings::Settings) -> Vec<S
 pub(crate) fn show(
     ctx: &egui::Context,
     app: &App,
-    ps_hold_hint: bool,
+    ps_hold: Option<crate::ps_button::PsHold>,
 ) {
     const HINT_VISIBLE: std::time::Duration = std::time::Duration::from_secs(2);
     const HINT_FADE: std::time::Duration = std::time::Duration::from_secs(1);
@@ -390,33 +390,123 @@ match app.settings.stream_debug_mode {
     }
     _ => {}
 }
-    // PS button held (capture on, stream live): show a small hint for as
-    // long as the button is down — once the hold-arm has unlocked the shell
-    // (>= 600 ms), releasing the button alone reaches the Vita home screen.
-    if ps_hold_hint {
-        egui::Area::new(egui::Id::new("ps_hold_hint"))
-            .order(egui::Order::Foreground)
-            .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 8.0))
-            .show(ctx, |ui| {
-                let painter = ui.painter();
-                let text = i18n.text("streaming-ps-hold-hint");
-                let font_id = FontId::proportional(14.0);
-                let text_size = painter
-                    .layout_no_wrap(text.clone(), font_id.clone(), egui::Color32::WHITE)
-                    .size();
-                let rect = egui::Rect::from_min_size(
-                    egui::pos2(0.0, 0.0),
-                    text_size + egui::vec2(16.0, 10.0),
-                );
-                painter.rect_filled(rect, 4.0, egui::Color32::from_black_alpha(128));
-                painter.text(
-                    rect.center(),
-                    egui::Align2::CENTER_CENTER,
-                    text,
-                    font_id,
-                    egui::Color32::WHITE,
-                );
-            });
+    // PS button held (capture on, stream live): big centred banner with a
+    // progress bar timed to the gesture (see `draw_ps_hold_overlay`).
+    if let Some(hold) = ps_hold {
+        draw_ps_hold_overlay(ctx, hold, &i18n);
     }
     });
+}
+
+/// Xbox brand green, for the half of the PS hold that goes to the Xbox.
+const PS_HOLD_XBOX: egui::Color32 = egui::Color32::from_rgb(0x10, 0x7c, 0x10);
+/// PlayStation blue, for the half that goes to the Vita.
+const PS_HOLD_VITA: egui::Color32 = egui::Color32::from_rgb(0x00, 0x70, 0xd1);
+
+/// Lay out `text` at `max_size`, shrunk to fit `max_width` (long locales).
+fn fit_text(
+    painter: &egui::Painter,
+    text: String,
+    max_size: f32,
+    max_width: f32,
+    color: egui::Color32,
+) -> std::sync::Arc<egui::Galley> {
+    let galley = painter.layout_no_wrap(text.clone(), FontId::proportional(max_size), color);
+    if galley.size().x <= max_width {
+        return galley;
+    }
+    let size = (max_size * max_width / galley.size().x).floor().max(10.0);
+    painter.layout_no_wrap(text, FontId::proportional(size), color)
+}
+
+/// PS hold banner: it is on screen for under two seconds, so the action
+/// that a release would trigger right now is drawn as large as fits, with a
+/// bar underneath. The bar's first half (green) runs to the unlock, where it
+/// turns PlayStation blue; its second half runs to the Vita Quick Menu.
+fn draw_ps_hold_overlay(ctx: &egui::Context, hold: crate::ps_button::PsHold, i18n: &I18n) {
+    use crate::ps_button::{PsHoldPhase, HOLD_BAR_CHECKPOINT};
+
+    let screen = ctx.screen_rect();
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::new("ps_hold_overlay"),
+    ));
+
+    let vita_side = matches!(hold.phase, PsHoldPhase::VitaHome | PsHoldPhase::VitaQuickMenu);
+    let accent = if vita_side { PS_HOLD_VITA } else { PS_HOLD_XBOX };
+    let (caption, action, action_color) = match hold.phase {
+        PsHoldPhase::XboxGuide => (
+            Some(i18n.text("ps-hold-release-now")),
+            i18n.text("ps-hold-xbox-guide"),
+            egui::Color32::WHITE,
+        ),
+        PsHoldPhase::KeepHolding => (
+            Some(i18n.text("ps-hold-keep-holding")),
+            i18n.text("ps-hold-vita-home"),
+            egui::Color32::from_gray(150),
+        ),
+        PsHoldPhase::VitaHome => (
+            Some(i18n.text("ps-hold-release-now")),
+            i18n.text("ps-hold-vita-home"),
+            egui::Color32::WHITE,
+        ),
+        PsHoldPhase::VitaQuickMenu => (None, i18n.text("ps-hold-quick-menu"), egui::Color32::WHITE),
+    };
+
+    let band = egui::Rect::from_center_size(
+        screen.center(),
+        egui::vec2(screen.width() - 32.0, 236.0),
+    );
+    painter.rect_filled(band, 14.0, egui::Color32::from_black_alpha(215));
+    painter.rect_stroke(
+        band,
+        14.0,
+        egui::Stroke::new(4.0_f32, accent),
+        egui::StrokeKind::Inside,
+    );
+
+    let inner_w = band.width() - 48.0;
+    let mut y = band.top() + 18.0;
+    if let Some(caption) = caption {
+        let g = fit_text(&painter, caption, 26.0, inner_w, egui::Color32::from_gray(200));
+        painter.galley(egui::pos2(screen.center().x - g.size().x / 2.0, y), g, egui::Color32::WHITE);
+    }
+    y += 32.0;
+
+    // Action: as large as fits, drawn twice 1 pt apart for a heavier stroke.
+    let g = fit_text(&painter, action, 72.0, inner_w, action_color);
+    let action_h = g.size().y;
+    let x = screen.center().x - g.size().x / 2.0;
+    let action_y = y + (84.0 - action_h).max(0.0) / 2.0;
+    painter.galley(egui::pos2(x + 1.0, action_y), g.clone(), action_color);
+    painter.galley(egui::pos2(x, action_y), g, action_color);
+    y += 92.0;
+
+    // Bar with the Xbox→Vita checkpoint in the middle.
+    let bar = egui::Rect::from_min_size(
+        egui::pos2(band.left() + 24.0, y),
+        egui::vec2(inner_w, 26.0),
+    );
+    painter.rect_filled(bar, 13.0, egui::Color32::from_gray(55));
+    let fill_w = bar.width() * hold.bar_fraction();
+    if fill_w > 0.5 {
+        let fill = egui::Rect::from_min_size(bar.min, egui::vec2(fill_w, bar.height()));
+        painter.rect_filled(fill, 13.0, accent);
+    }
+    let cx = bar.left() + bar.width() * HOLD_BAR_CHECKPOINT;
+    painter.line_segment(
+        [egui::pos2(cx, bar.top() - 8.0), egui::pos2(cx, bar.bottom() + 8.0)],
+        egui::Stroke::new(4.0_f32, egui::Color32::WHITE),
+    );
+
+    // Small labels under the bar: start, checkpoint, end.
+    let label_y = bar.bottom() + 12.0;
+    let label_w = inner_w / 3.0 - 8.0;
+    let label_color = egui::Color32::from_gray(190);
+    let start = fit_text(&painter, i18n.text("ps-hold-xbox-guide"), 17.0, label_w, label_color);
+    painter.galley(egui::pos2(bar.left(), label_y), start, label_color);
+    let mid = fit_text(&painter, i18n.text("ps-hold-vita-home"), 17.0, label_w, label_color);
+    painter.galley(egui::pos2(cx - mid.size().x / 2.0, label_y), mid, label_color);
+    let end = fit_text(&painter, i18n.text("ps-hold-quick-menu"), 17.0, label_w, label_color);
+    painter.galley(egui::pos2(bar.right() - end.size().x, label_y), end, label_color);
 }

@@ -100,7 +100,11 @@ paused-exit-stream = ストリームを終了
 paused-quit-app = アプリを終了（LiveArea）
 paused-hint-menu-combo = { $combo } = このメニュー
 paused-hint-ps = PS 短押し = Xboxガイド · PS 長押し = Vitaのホーム画面
-streaming-ps-hold-hint = 離してもう一度 PS = Vitaのホーム画面 · 押し続ける = Vitaのクイックメニュー
+ps-hold-release-now = 今離すと:
+ps-hold-keep-holding = 押し続けると:
+ps-hold-xbox-guide = Xboxガイド
+ps-hold-vita-home = Vitaのホーム画面
+ps-hold-quick-menu = Vitaのクイックメニュー
 net-cap-advice = 回線チェック: { $mbps } Mbps、RTT { $rtt } ms — 推奨上限: { $kbps } kbps
 net-cap-apply = 上限を適用
 net-cap-dismiss = 閉じる

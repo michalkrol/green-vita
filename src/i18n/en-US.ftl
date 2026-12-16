@@ -34,7 +34,11 @@ banner-menu-combo = { $combo } = quick menu
 banner-ps-captured = PS capture ON · PS tap = Xbox guide · PS hold = Vita home
 banner-ps-native = PS capture OFF · PS = Vita home screen
 banner-select-game = SELECT on its own goes to the game
-streaming-ps-hold-hint = Release, then press PS again = Vita home · keep holding = Vita Quick Menu
+ps-hold-release-now = Release now for
+ps-hold-keep-holding = Keep holding for
+ps-hold-xbox-guide = XBOX GUIDE
+ps-hold-vita-home = PS VITA HOME
+ps-hold-quick-menu = VITA QUICK MENU
 connecting-cancel = Press Circle to cancel
 token-starting-sign-in = Starting Microsoft sign-in...
 token-at-uri = at { $uri }

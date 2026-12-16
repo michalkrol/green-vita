@@ -100,7 +100,11 @@ paused-exit-stream = Zakończ stream
 paused-quit-app = Zamknij aplikację (LiveArea)
 paused-hint-menu-combo = { $combo } = to menu
 paused-hint-ps = PS krótko = przewodnik Xbox · PS przytrzymaj = ekran główny Vity
-streaming-ps-hold-hint = Puść i naciśnij PS ponownie = ekran główny Vity · trzymaj dalej = szybkie menu Vity
+ps-hold-release-now = Puść teraz:
+ps-hold-keep-holding = Trzymaj dalej:
+ps-hold-xbox-guide = PRZEWODNIK XBOX
+ps-hold-vita-home = EKRAN GŁÓWNY VITY
+ps-hold-quick-menu = SZYBKIE MENU VITY
 net-cap-advice = Test łącza: { $mbps } Mb/s, { $rtt } ms RTT — sugerowany limit: { $kbps } kb/s
 net-cap-apply = Zastosuj limit
 net-cap-dismiss = Odrzuć

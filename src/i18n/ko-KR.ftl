@@ -100,7 +100,11 @@ paused-exit-stream = 스트림 종료
 paused-quit-app = 앱 종료 (LiveArea)
 paused-hint-menu-combo = { $combo } = 이 메뉴
 paused-hint-ps = PS 짧게 = Xbox 가이드 · PS 길게 = Vita 홈 화면
-streaming-ps-hold-hint = 떼고 PS를 다시 누르기 = Vita 홈 화면 · 계속 누르기 = Vita 빠른 메뉴
+ps-hold-release-now = 지금 떼면:
+ps-hold-keep-holding = 계속 누르면:
+ps-hold-xbox-guide = Xbox 가이드
+ps-hold-vita-home = Vita 홈 화면
+ps-hold-quick-menu = Vita 빠른 메뉴
 net-cap-advice = 연결 확인: { $mbps } Mbps, RTT { $rtt } ms — 권장 상한: { $kbps } kbps
 net-cap-apply = 상한 적용
 net-cap-dismiss = 닫기

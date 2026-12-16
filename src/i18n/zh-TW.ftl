@@ -100,7 +100,11 @@ paused-exit-stream = 結束串流
 paused-quit-app = 結束應用程式（LiveArea）
 paused-hint-menu-combo = { $combo } = 此選單
 paused-hint-ps = 輕按 PS = Xbox 指南 · 按住 PS = Vita 主畫面
-streaming-ps-hold-hint = 放開後再按 PS = Vita 主畫面 · 持續按住 = Vita 快速選單
+ps-hold-release-now = 現在放開：
+ps-hold-keep-holding = 持續按住：
+ps-hold-xbox-guide = Xbox 指南
+ps-hold-vita-home = Vita 主畫面
+ps-hold-quick-menu = Vita 快速選單
 net-cap-advice = 網路檢測：{ $mbps } Mbps，RTT { $rtt } ms — 建議上限：{ $kbps } kbps
 net-cap-apply = 套用上限
 net-cap-dismiss = 關閉
