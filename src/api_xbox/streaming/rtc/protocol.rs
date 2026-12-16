@@ -77,6 +77,7 @@ impl XboxRtcProtocol {
         &mut self,
         peer: &mut RTCPeerConnection,
         frame: GamepadFrame,
+        force: bool,
     ) -> bool {
         let now = Instant::now();
         if !self.input_channel_ready {
@@ -94,7 +95,10 @@ impl XboxRtcProtocol {
         // fixed cadence as the liveness keepalive (parity with reference
         // clients on idle streams).
         let changed = self.last_gamepad.as_ref().map_or(true, |last| *last != frame);
-        if input_throttled(
+        // Forced (pulse edges, the neutral frame sent when the quick menu
+        // opens): skip the floor -- a throttled frame would be dropped and,
+        // with input paused, never retried.
+        if !force && input_throttled(
             self.last_input_sent_at
                 .map(|sent_at| now.duration_since(sent_at)),
             changed,
@@ -199,8 +203,13 @@ impl RtcSessionBackend for XboxRtcProtocol {
         self.handle_channel_message_inner(peer, channel_id, data);
     }
 
-    fn send_gamepad_frame(&mut self, peer: &mut RTCPeerConnection, frame: GamepadFrame) -> bool {
-        self.send_gamepad_frame_inner(peer, frame)
+    fn send_gamepad_frame(
+        &mut self,
+        peer: &mut RTCPeerConnection,
+        frame: GamepadFrame,
+        force: bool,
+    ) -> bool {
+        self.send_gamepad_frame_inner(peer, frame, force)
     }
 
     fn send_pointer_event(&mut self, peer: &mut RTCPeerConnection, event: PointerEvent) {

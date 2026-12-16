@@ -72,6 +72,10 @@ static INIT_DONE: AtomicBool = AtomicBool::new(false);
 static LAST_PRESSED: AtomicBool = AtomicBool::new(false);
 static PRESS_START_MS: AtomicI64 = AtomicI64::new(0);
 static ARMED_THIS_PRESS: AtomicBool = AtomicBool::new(false);
+// Set by `consume_press` when the SELECT + PS menu combo used this press:
+// its release fires no Guide, its hold arms no passthrough, and the lock is
+// kept until it is released. Cleared on each rising edge.
+static CONSUMED_THIS_PRESS: AtomicBool = AtomicBool::new(false);
 static PASS_WINDOW_END_MS: AtomicI64 = AtomicI64::new(0);
 // Lock bookkeeping: LAST_APPLIED guards against per-tick syscall spam,
 // IS_PS_LOCKED reflects the shell only when the syscall succeeded.
@@ -122,6 +126,7 @@ pub fn tick(capture_enabled: bool, streaming_unpaused: bool) -> PsButtonTick {
         LAST_PRESSED.store(false, Ordering::Relaxed);
         PRESS_START_MS.store(0, Ordering::Relaxed);
         ARMED_THIS_PRESS.store(false, Ordering::Relaxed);
+        CONSUMED_THIS_PRESS.store(false, Ordering::Relaxed);
         PASS_WINDOW_END_MS.store(0, Ordering::Relaxed);
         if LAST_APPLIED_LOCK.swap(false, Ordering::Relaxed) {
             apply_lock(false);
@@ -146,10 +151,19 @@ pub fn tick(capture_enabled: bool, streaming_unpaused: bool) -> PsButtonTick {
         && !pass_active
         && !WATCHDOG_TRIPPED.load(Ordering::Relaxed);
     let applied = LAST_APPLIED_LOCK.load(Ordering::Relaxed);
+    // A press consumed by the SELECT + PS menu combo keeps the lock while it
+    // is held: the menu it opens pauses the stream (desired_lock false), and
+    // unlocking under the held button would hand its release edge to the
+    // shell -- the Vita would jump to the home screen.
+    let consumed_held =
+        pressed && LAST_PRESSED.load(Ordering::Relaxed) && CONSUMED_THIS_PRESS.load(Ordering::Relaxed);
     // Apply only on desired CHANGE, and never lock under a held PS button —
     // the edge-triggered shell would see the release edge of a hold that
     // predates the lock (defer to a later tick instead).
-    if desired_lock != applied && (!desired_lock || !pressed) {
+    if desired_lock != applied
+        && (!desired_lock || !pressed)
+        && (desired_lock || !consumed_held)
+    {
         apply_lock(desired_lock);
     }
 
@@ -158,12 +172,14 @@ pub fn tick(capture_enabled: bool, streaming_unpaused: bool) -> PsButtonTick {
             // Rising edge: press begins.
             PRESS_START_MS.store(now, Ordering::Relaxed);
             ARMED_THIS_PRESS.store(false, Ordering::Relaxed);
+            CONSUMED_THIS_PRESS.store(false, Ordering::Relaxed);
         } else {
             let start = PRESS_START_MS.load(Ordering::Relaxed);
             let held_ms = now.saturating_sub(start);
             if start != 0
                 && held_ms >= PS_HOLD_TO_VITA_MS
                 && !ARMED_THIS_PRESS.load(Ordering::Relaxed)
+                && !CONSUMED_THIS_PRESS.load(Ordering::Relaxed)
                 && IS_PS_LOCKED.load(Ordering::Relaxed)
             {
                 // Mid-hold tier: unlock and open the passthrough window —
@@ -187,6 +203,7 @@ pub fn tick(capture_enabled: bool, streaming_unpaused: bool) -> PsButtonTick {
         let start = PRESS_START_MS.load(Ordering::Relaxed);
         let held_ms = now.saturating_sub(start);
         let armed = ARMED_THIS_PRESS.load(Ordering::Relaxed);
+        let consumed = CONSUMED_THIS_PRESS.swap(false, Ordering::Relaxed);
         PRESS_START_MS.store(0, Ordering::Relaxed);
         ARMED_THIS_PRESS.store(false, Ordering::Relaxed);
         if start != 0
@@ -194,6 +211,7 @@ pub fn tick(capture_enabled: bool, streaming_unpaused: bool) -> PsButtonTick {
             && streaming_unpaused
             && !pass_active
             && !armed
+            && !consumed
             // Fail-open guard: if the shell lock was never acquired (e.g. a
             // non-attributed fself makes sceShellUtilLock fail), the button
             // is native — the OS already saw this tap, so we must not also
@@ -243,6 +261,18 @@ pub fn is_ps_locked() -> bool {
 /// from the last `tick` (the main loop polls every 4 ms), not a live interrupt.
 pub fn is_pressed() -> bool {
     LAST_PRESSED.load(Ordering::Relaxed)
+}
+
+/// The SELECT + PS menu combo used the PS press in flight: its release fires
+/// no Xbox Guide, holding it arms no passthrough, and the lock stays on until
+/// it is released (see `tick`).
+pub fn consume_press() {
+    CONSUMED_THIS_PRESS.store(true, Ordering::Relaxed);
+}
+
+/// Whether the press in flight was already used by the menu combo.
+pub fn press_consumed() -> bool {
+    CONSUMED_THIS_PRESS.load(Ordering::Relaxed)
 }
 
 /// Spawn the fail-open watchdog once (idempotent). Pinned to CPU 1 — the RTC

@@ -165,6 +165,14 @@ impl StreamingSession {
         });
     }
 
+    /// Release every button on the console before the quick menu opens:
+    /// input stops while paused, so without this the console would keep the
+    /// last state (SELECT/View held by the combo) for as long as the menu is
+    /// up. The pulse path forces both its frames past the send-rate floor.
+    pub(crate) fn release_all_buttons(&mut self) {
+        self.backend.send_gamepad_pulse(GamepadFrame::default());
+    }
+
     pub(crate) fn send_pointer_event(&self, event: PointerEvent) {
         self.backend.send_pointer_event(event);
     }

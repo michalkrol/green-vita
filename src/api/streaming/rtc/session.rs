@@ -57,7 +57,14 @@ pub(crate) trait RtcSessionBackend {
         channel_id: rtc::data_channel::RTCDataChannelId,
         data: &[u8],
     );
-    fn send_gamepad_frame(&mut self, peer: &mut RTCPeerConnection, frame: GamepadFrame) -> bool;
+    /// `force` bypasses the provider's send-rate floor (pulse press/release
+    /// edges must reach the wire, a throttled frame is dropped, not queued).
+    fn send_gamepad_frame(
+        &mut self,
+        peer: &mut RTCPeerConnection,
+        frame: GamepadFrame,
+        force: bool,
+    ) -> bool;
     fn send_pointer_event(&mut self, peer: &mut RTCPeerConnection, event: PointerEvent);
     /// Provider hook to force a console-side stream/encoder reconfiguration.
     fn server_video_size(&self) -> Option<(u32, u32)>;
