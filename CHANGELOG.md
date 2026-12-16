@@ -20,6 +20,9 @@
   guide, then the Vita home screen), and a bar fills up to the switch
   point in the middle of the screen, changes colour, and runs on to the
   Vita's own quick menu.
+- **More time before the PS button goes to the Vita:** hold it 1.2 s
+  (was 0.6 s) to get to the Vita home screen, so there is time to react
+  to the banner. A quick tap still opens the Xbox guide.
 
 ### Video
 
