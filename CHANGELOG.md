@@ -27,6 +27,13 @@
   overlay (or a menu) on screen, video dropped to about 5 fps since
   0.5.46: the low-delay decoder takes longer per frame, and this display
   path still waited for each frame to be shown before decoding the next.
+- **The stats overlay no longer changes what it measures.** Both overlays
+  (FPS + bitrate, and Full) are now drawn into the video frames by the
+  decoder, so the stream stays on the normal low-latency display path
+  instead of switching to the slower one. With the overlay on you see the
+  same frame rate and delay as with it off; before, it showed 40-50 fps
+  because the slower path skipped frames. The text has a thin black outline
+  instead of the dark panel. Changing the overlay applies right away.
 
 ## 0.5.46
 

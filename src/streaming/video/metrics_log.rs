@@ -112,7 +112,7 @@ impl MetricsCsvLog {
 }
 
 /// Number of CSV columns.
-pub(crate) const COLUMNS: usize = 96;
+pub(crate) const COLUMNS: usize = 98;
 
 /// The CSV columns of one row, name next to value: the header, the row
 /// writer and the tests all come from this one list, so names and values
@@ -215,6 +215,8 @@ fn columns(t_s: u64, s: &MetricsSnapshot, x: &RowExtras) -> [(&'static str, i64)
         ("early_nacks", s.early_nacks as i64),
         ("shown_age_us", s.shown_age_us as i64),
         ("shown_age_max_us", s.shown_age_max_us as i64),
+        ("hud_blit_max_us", s.hud_blit_max_us as i64),
+        ("hud_build_max_us", s.hud_build_max_us as i64),
     ]
 }
 
@@ -245,7 +247,7 @@ mod tests {
         assert_eq!(header.split(',').count(), COLUMNS);
         assert_eq!(row.split(',').count(), COLUMNS);
         assert!(header.starts_with("t_s,"));
-        assert!(header.ends_with(",early_nacks,shown_age_us,shown_age_max_us"));
+        assert!(header.ends_with(",shown_age_us,shown_age_max_us,hud_blit_max_us,hud_build_max_us"));
     }
 
     #[test]

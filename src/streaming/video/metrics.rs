@@ -182,6 +182,10 @@ video_metrics! {
     counter shown_age_us: AtomicU64 => u64 = 0;
     /// 0.5.45: max of `shown_age_us` in the second.
     counter shown_age_max_us: AtomicU64 => u64 = 0;
+    /// 0.5.47: max time the decoder spent copying the stats HUD into a frame.
+    counter hud_blit_max_us: AtomicU64 => u64 = 0;
+    /// 0.5.47: max time the UI thread spent laying out + rasterizing the HUD.
+    counter hud_build_max_us: AtomicU64 => u64 = 0;
 }
 
 pub(crate) static METRICS_CSV_LOG: LazyLock<Mutex<Option<crate::streaming::video::metrics_log::MetricsCsvLog>>> =

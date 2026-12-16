@@ -24,21 +24,21 @@ fn extract_field(status: &str, key: &str) -> String {
 }
 
 /// Build cached debug rows (rebuild ≤ every 250 ms to avoid per-frame overhead).
-/// Uses static cached rows; the matrix is recomputed no more than once per 250 ms window.
+/// The matrix is recomputed no more than once per 250 ms window.
 /// Each row is a fixed-width cell: padded label + right-aligned value, so when a value's
 /// width changes only that cell's interior shifts and nothing layout-shifts.
-fn build_debug_rows(status: &str, settings: &crate::settings::Settings) -> Vec<String> {
-    static LAST_REBUILD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    static CACHED_ROWS: std::sync::atomic::AtomicPtr<Vec<String>> = std::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
-
-    let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as u64;
-    let last = LAST_REBUILD.load(std::sync::atomic::Ordering::Relaxed);
-    let cached_ptr = CACHED_ROWS.load(std::sync::atomic::Ordering::Relaxed);
-
-    // Rebuild if no cached rows or if 250 ms has elapsed since last rebuild.
-    if cached_ptr.is_null() || now_ms.saturating_sub(last) > 250 {
+fn build_debug_rows(status: &str, _settings: &crate::settings::Settings) -> Vec<String> {
+    // 0.5.47: a plain mutex cache. The old AtomicPtr cache leaked a boxed
+    // copy of the rows on every rebuild (4 per second with the overlay on).
+    static CACHE: std::sync::Mutex<Option<(std::time::Instant, Vec<String>)>> =
+        std::sync::Mutex::new(None);
+    let mut cache = CACHE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some((built_at, rows)) = cache.as_ref()
+        && built_at.elapsed() <= std::time::Duration::from_millis(250)
+    {
+        return rows.clone();
+    }
+    {
         let f = |key: &str| extract_field(status, key);
         let dp = f("d/p:");
         let da = f("d/a:");
@@ -95,19 +95,97 @@ fn build_debug_rows(status: &str, settings: &crate::settings::Settings) -> Vec<S
             format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("RxdMax:{}", rxd), format!("Scratch:{}", scr)),
         ];
 
-        // Free any previously cached rows and store the new ones.
-        let _ = CACHED_ROWS.store(std::ptr::null_mut(), std::sync::atomic::Ordering::Relaxed);
-        let _ = LAST_REBUILD.store(now_ms, std::sync::atomic::Ordering::Relaxed);
-        let _boxed = Box::into_raw(Box::new(new_rows.clone()));
-        CACHED_ROWS.store(_boxed, std::sync::atomic::Ordering::Relaxed);
-
+        *cache = Some((std::time::Instant::now(), new_rows.clone()));
         new_rows
-    } else {
-        // Return a clone of the cached rows.
-        if !cached_ptr.is_null() {
-            unsafe { (*cached_ptr).clone() }
-        } else {
-            build_debug_rows(status, settings)
+    }
+}
+
+/// 0.5.47: the stats HUD as texts in framebuffer pixels, for the decoder to
+/// draw into each frame (`streaming::video::hud_overlay`). Mirrors the egui
+/// overlays below (same rows, fonts, positions in points x `ppp`), minus the
+/// translucent panel: the decoder outlines the text instead. Empty when the
+/// overlay is off or there is no status yet.
+pub(crate) fn hud_overlay_texts(
+    app: &App,
+    ppp: f32,
+) -> Vec<crate::streaming::video::hud_overlay::OverlayText> {
+    use crate::streaming::video::hud_overlay::{OverlayText, mono_advance, rgb};
+    let Some(streaming) = app.state.streaming() else {
+        return Vec::new();
+    };
+    let status = &streaming.status;
+    if status.is_empty() {
+        return Vec::new();
+    }
+    match app.settings.stream_debug_mode {
+        StreamDebugMode::Off => Vec::new(),
+        StreamDebugMode::Minimal => {
+            let bandwidth_kbps = crate::streaming::video::metrics::METRICS
+                .video_bandwidth_kbps
+                .load(std::sync::atomic::Ordering::Relaxed);
+            let fps = extract_field(status, "d/p:")
+                .split('/')
+                .nth(1)
+                .and_then(|p| p.trim().parse::<f64>().ok())
+                .unwrap_or(0.0);
+            let size_px = 14.0 * ppp;
+            let line = |y_pt: f32, text: String| OverlayText {
+                x: 8.0 * ppp,
+                y: y_pt * ppp,
+                size_px,
+                align_right: false,
+                color: rgb(255, 255, 255),
+                text,
+            };
+            vec![
+                line(8.0, format!("bw: {:.2} Mbps", bandwidth_kbps as f64 / 1000.0)),
+                line(26.0, format!("fps: {fps:.1}")),
+            ]
+        }
+        StreamDebugMode::Full => {
+            const ROW_HEIGHT: f32 = 13.0;
+            const LABEL_WIDTH: usize = 16;
+            const PAD: f32 = 8.0;
+            const GAP: f32 = 12.0;
+            const COLUMN_GAP: f32 = 32.0;
+            let rows = build_debug_rows(status, &app.settings);
+            let n = rows.len();
+            let two_columns = n > 10;
+            let n_left = if two_columns { n.div_ceil(2) } else { n };
+            let size_px = 10.0 * ppp;
+            let advance = mono_advance(size_px);
+            let split = |row: &str| -> (String, String) {
+                let cut = row
+                    .char_indices()
+                    .nth(LABEL_WIDTH)
+                    .map(|(i, _)| i)
+                    .unwrap_or(row.len());
+                (row[..cut].to_owned(), row[cut..].to_owned())
+            };
+            let cells: Vec<(String, String)> = rows.iter().map(|r| split(r)).collect();
+            let max_label_w =
+                cells.iter().map(|(l, _)| l.chars().count()).max().unwrap_or(0) as f32 * advance;
+            let max_value_w =
+                cells.iter().map(|(_, v)| v.chars().count()).max().unwrap_or(0) as f32 * advance;
+            let (pad, gap) = (PAD * ppp, GAP * ppp);
+            let x2 = pad + max_label_w + gap + max_value_w + COLUMN_GAP * ppp;
+            let theme = Theme::dark();
+            let color = rgb(
+                (theme.text.r() as f32 * 0.85) as u8,
+                (theme.text.g() as f32 * 0.85) as u8,
+                (theme.text.b() as f32 * 0.85) as u8,
+            );
+            let mut texts = Vec::with_capacity(n * 2);
+            for (i, (label, value)) in cells.into_iter().enumerate() {
+                let right = two_columns && i >= n_left;
+                let row_in_col = if right { i - n_left } else { i };
+                let y = (8.0 + row_in_col as f32 * ROW_HEIGHT) * ppp;
+                let label_x = if right { x2 } else { pad };
+                let value_x = label_x + max_label_w + gap + max_value_w;
+                texts.push(OverlayText { x: label_x, y, size_px, align_right: false, color, text: label });
+                texts.push(OverlayText { x: value_x, y, size_px, align_right: true, color, text: value });
+            }
+            texts
         }
     }
 }

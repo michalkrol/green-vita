@@ -4,6 +4,8 @@ version = "0.5.47"
 edition = "2024"
 
 [dependencies]
+# 0.5.47: stats HUD rasterized for the decoder (already in the tree via egui/epaint).
+ab_glyph = "0.2"
 anyhow = "1"
 bytes = "1"
 crossbeam-channel = "0.5"

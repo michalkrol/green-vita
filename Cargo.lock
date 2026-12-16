@@ -832,6 +832,7 @@ dependencies = [
 name = "green-vita"
 version = "0.5.47"
 dependencies = [
+ "ab_glyph",
  "anyhow",
  "bytes",
  "crossbeam-channel",

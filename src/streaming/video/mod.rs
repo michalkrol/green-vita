@@ -1,5 +1,6 @@
 mod decoder;
 pub(crate) mod drain;
+pub(crate) mod hud_overlay;
 pub(crate) mod rtx_timing;
 pub(crate) mod memory;
 pub(crate) mod metrics;

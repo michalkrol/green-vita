@@ -695,6 +695,19 @@ fn decode_queued_access_unit(
                 // B4: on screen now, from this thread. The state lock is still
                 // held, so the surface cannot free the buffer underneath.
                 let t = direct_target.target;
+                // 0.5.47: the stats HUD goes into the frame itself (see
+                // `hud_overlay`), so a HUD no longer forces the UI path.
+                if let Some(hud) = super::hud_overlay::current() {
+                    let blit_started = Instant::now();
+                    // SAFETY: `t` is this frame's display buffer, held by the
+                    // state lock and not on screen until `present_target`.
+                    unsafe {
+                        hud.blit(t.ptr, t.pitch, direct_output.width, direct_output.height);
+                    }
+                    metrics::METRICS
+                        .hud_blit_max_us
+                        .fetch_max(blit_started.elapsed().as_micros() as u64, Ordering::Relaxed);
+                }
                 crate::shell::direct_present::present_target(
                     t.ptr,
                     t.pitch,

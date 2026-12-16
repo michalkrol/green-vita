@@ -154,11 +154,10 @@ impl App {
             "stream kind {:?}",
             target.kind
         ));
-        // 2b: direct present (hidden setting, default on). The debug overlay
-        // needs the SDL path, so choosing an overlay switches it off for the
-        // stream (+1 frame) -- one switch for the user instead of two.
-        let direct = self.settings.direct_present
-            && self.settings.stream_debug_mode == crate::settings::StreamDebugMode::Off;
+        // 2b: direct present (hidden setting, default on). 0.5.47: the debug
+        // overlay no longer switches it off -- the decoder draws the overlay
+        // into each frame (`streaming::video::hud_overlay`).
+        let direct = self.settings.direct_present;
         crate::shell::direct_present::DIRECT_MODE
             .store(direct, std::sync::atomic::Ordering::Relaxed);
         let api = self.service.api.clone();

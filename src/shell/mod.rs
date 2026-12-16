@@ -4,6 +4,7 @@ unsafe extern "C" {}
 
 pub(crate) mod direct_present;
 mod egui_painter;
+mod hud;
 pub(crate) mod netctl;
 pub(crate) mod netprobe;
 pub(crate) mod power;
@@ -88,6 +89,7 @@ pub async fn run(mut app: App) -> Result<()> {
     // Perf-plan stage 2b: egui events accumulate across loop iterations; they
     // are consumed on UI frames and capped while the UI is skipped.
     let mut egui_events: Vec<egui::Event> = Vec::new();
+    let mut hud = hud::HudDriver::default();
 
     loop {
         let loop_started_at = Instant::now();
@@ -295,11 +297,17 @@ pub async fn run(mut app: App) -> Result<()> {
         // and no gesture pending, present the frame without running the UI
         // toolkit (its work measured 1.3-1.5 ms per frame on the Vita). egui
         // events are carried over to the next UI frame.
+        let hud_drawn_by_decoder = crate::shell::direct_present::DIRECT_MODE
+            .load(std::sync::atomic::Ordering::Relaxed)
+            && surface.direct_framebuffers_active();
         let ui_needed = ps_hold.is_some()
             || vita_ime_active
             || app.settings.latency_test_active()
             || !matches!(&app.state, AppState::Streaming(s) if !s.paused)
-            || app.settings.stream_debug_mode != crate::settings::StreamDebugMode::Off
+            // 0.5.47: the stats overlay needs the UI only when the decoder
+            // cannot draw it (direct present off, or buffers not up yet).
+            || (app.settings.stream_debug_mode != crate::settings::StreamDebugMode::Off
+                && !hud_drawn_by_decoder)
             || !app
                 .state
                 .streaming()
@@ -318,6 +326,12 @@ pub async fn run(mut app: App) -> Result<()> {
             && surface.direct_framebuffers_active();
         crate::shell::direct_present::DECODER_PRESENTS
             .store(decoder_presents, std::sync::atomic::Ordering::Relaxed);
+        hud.update(
+            &app,
+            decoder_presents
+                && app.settings.stream_debug_mode != crate::settings::StreamDebugMode::Off,
+            UI_SCALE,
+        );
 
         if ui_needed {
             let raw_input = egui::RawInput {
