@@ -9,7 +9,7 @@
 //!
 //! Gestures — three press tiers (user-specified on-device, 2026-11-09):
 //! tap (release <= 350 ms) -> [`PsButtonTick::GuidePressed`] (host draws the
-//! Xbox guide); hold >= 1200 ms -> unlock + a 2 s passthrough window
+//! Xbox guide); hold >= 600 ms -> unlock + a 2 s passthrough window
 //! ([`PsButtonTick::PassthroughArmed`]); the user's *next* press then reaches
 //! the Vita shell and opens the home screen. SceShell is edge-triggered — it
 //! acts on press rising edges — so we never rely on the currently-held press;
@@ -45,13 +45,14 @@ use vitasdk_sys::{
 /// and re-lock defers past any held button (brainstorm §4/§5). Three press
 /// tiers (user-specified on-device, 2026-11-09): tap -> host Guide; hold
 /// >= PS_HOLD_TO_VITA_MS -> unlock + passthrough window (release and press
-/// again for the Vita home screen); keep holding past ~2.6 s -> the OS's own
-/// Quick Menu, which takes over once the button is unlocked and held.
+/// again for the Vita home screen); keep holding -> the OS's own Quick Menu,
+/// which takes over once the button is unlocked and held.
 const PS_TAP_MAX_MS: i64 = 350;
-/// 0.5.47: 600 -> 1200 ms. At 600 ms the hand-off came too fast to react to
-/// the on-screen bar (user feedback 2026-12-16); the Xbox guide tap window
-/// is unchanged.
-const PS_HOLD_TO_VITA_MS: i64 = 1200;
+/// Must stay well below the shell's own long-press time, which it counts
+/// from the PHYSICAL press even while the button is locked: 1200 ms was
+/// tried (2026-12-16, 2d57688) and releasing then opened the Quick Menu
+/// instead of the home screen. 600 ms is device-proven.
+const PS_HOLD_TO_VITA_MS: i64 = 600;
 const PS_PASS_WINDOW_MS: i64 = 2000;
 const WATCHDOG_TIMEOUT: Duration = Duration::from_secs(5);
 const WATCHDOG_POLL: Duration = Duration::from_millis(500);
@@ -278,15 +279,12 @@ pub fn press_consumed() -> bool {
     CONSUMED_THIS_PRESS.load(Ordering::Relaxed)
 }
 
-/// How long the Vita shell needs the unlocked button held before it opens
-/// its Quick Menu. The shell's own timer, not measured: an estimate (the
-/// bar end was 2000 ms total with the unlock at 600 ms).
-const SHELL_QUICK_MENU_AFTER_UNLOCK_MS: i64 = 1400;
-
-/// Total hold after which the Vita shell opens its own Quick Menu. The
-/// shell only sees the button from the unlock at `PS_HOLD_TO_VITA_MS`, so
-/// its timer starts there; used only to time the end of the HUD bar.
-pub const PS_QUICK_MENU_MS: i64 = PS_HOLD_TO_VITA_MS + SHELL_QUICK_MENU_AFTER_UNLOCK_MS;
+/// Total hold (from the physical press) after which the Vita shell opens its
+/// own Quick Menu: the shell's timer, counted from the press even while the
+/// button is locked. Not measured -- an estimate used only to time the end
+/// of the HUD bar. The 2d57688 test bounds it below ~1.5 s (unlock at
+/// 1200 ms + reaction landed in the Quick Menu); needs device calibration.
+pub const PS_QUICK_MENU_MS: i64 = 2000;
 
 /// What letting go of the PS button would do right now (HUD only).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
