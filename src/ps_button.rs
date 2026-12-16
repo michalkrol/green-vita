@@ -9,7 +9,7 @@
 //!
 //! Gestures — three press tiers (user-specified on-device, 2026-11-09):
 //! tap (release <= 350 ms) -> [`PsButtonTick::GuidePressed`] (host draws the
-//! Xbox guide); hold >= 600 ms -> unlock + a 2 s passthrough window
+//! Xbox guide); hold >= 400 ms -> unlock + a 2 s passthrough window
 //! ([`PsButtonTick::PassthroughArmed`]); the user's *next* press then reaches
 //! the Vita shell and opens the home screen. SceShell is edge-triggered — it
 //! acts on press rising edges — so we never rely on the currently-held press;
@@ -51,8 +51,11 @@ const PS_TAP_MAX_MS: i64 = 350;
 /// Must stay well below the shell's own long-press time, which it counts
 /// from the PHYSICAL press even while the button is locked: 1200 ms was
 /// tried (2026-12-16, 2d57688) and releasing then opened the Quick Menu
-/// instead of the home screen. 600 ms is device-proven.
-const PS_HOLD_TO_VITA_MS: i64 = 600;
+/// instead of the home screen; 600 ms worked but left a very short window
+/// to release before the Quick Menu. 0.5.47: 400 ms (user choice,
+/// 2026-12-16) -- the window to release for the Vita home screen starts
+/// 200 ms sooner; the price is a 350-400 ms dead zone instead of 350-600.
+const PS_HOLD_TO_VITA_MS: i64 = 400;
 const PS_PASS_WINDOW_MS: i64 = 2000;
 const WATCHDOG_TIMEOUT: Duration = Duration::from_secs(5);
 const WATCHDOG_POLL: Duration = Duration::from_millis(500);
