@@ -7,10 +7,11 @@
 //! never shown: the HUD reported 43-52 fps while 60 were decoded, and it
 //! measured a different path than normal play.
 //!
-//! Now the UI thread lays the HUD text out and rasterizes it ONCE per change
-//! (about once per second) into a list of pixel runs; the decoder copies those
-//! runs into each frame just before it puts the frame on screen. No frame is
-//! buffered: the only added work is the copy (`hud_blit_max_us` in the CSV).
+//! Now a low-priority worker thread (`shell::hud`) lays the HUD text out and
+//! rasterizes it ONCE per change (about once per second) into a list of pixel
+//! runs; the decoder copies those runs into each frame right AFTER it puts the
+//! frame on screen, so the picture never waits for the HUD
+//! (`hud_blit_max_us` in the CSV is the copy).
 //!
 //! The framebuffer is write-only from here (reading CDRAM back from the CPU is
 //! slow), so there is no translucent panel: text is drawn with a 1 px black

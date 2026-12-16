@@ -27,7 +27,7 @@ fn extract_field(status: &str, key: &str) -> String {
 /// The matrix is recomputed no more than once per 250 ms window.
 /// Each row is a fixed-width cell: padded label + right-aligned value, so when a value's
 /// width changes only that cell's interior shifts and nothing layout-shifts.
-fn build_debug_rows(status: &str, _settings: &crate::settings::Settings) -> Vec<String> {
+fn build_debug_rows(status: &str) -> Vec<String> {
     // 0.5.47: a plain mutex cache. The old AtomicPtr cache leaked a boxed
     // copy of the rows on every rebuild (4 per second with the overlay on).
     static CACHE: std::sync::Mutex<Option<(std::time::Instant, Vec<String>)>> =
@@ -104,20 +104,18 @@ fn build_debug_rows(status: &str, _settings: &crate::settings::Settings) -> Vec<
 /// draw into each frame (`streaming::video::hud_overlay`). Mirrors the egui
 /// overlays below (same rows, fonts, positions in points x `ppp`), minus the
 /// translucent panel: the decoder outlines the text instead. Empty when the
-/// overlay is off or there is no status yet.
+/// overlay is off or there is no status yet. Pure (no `App`): it runs on the
+/// HUD worker thread, off the input loop.
 pub(crate) fn hud_overlay_texts(
-    app: &App,
+    status: &str,
+    mode: StreamDebugMode,
     ppp: f32,
 ) -> Vec<crate::streaming::video::hud_overlay::OverlayText> {
     use crate::streaming::video::hud_overlay::{OverlayText, mono_advance, rgb};
-    let Some(streaming) = app.state.streaming() else {
-        return Vec::new();
-    };
-    let status = &streaming.status;
     if status.is_empty() {
         return Vec::new();
     }
-    match app.settings.stream_debug_mode {
+    match mode {
         StreamDebugMode::Off => Vec::new(),
         StreamDebugMode::Minimal => {
             let bandwidth_kbps = crate::streaming::video::metrics::METRICS
@@ -148,7 +146,7 @@ pub(crate) fn hud_overlay_texts(
             const PAD: f32 = 8.0;
             const GAP: f32 = 12.0;
             const COLUMN_GAP: f32 = 32.0;
-            let rows = build_debug_rows(status, &app.settings);
+            let rows = build_debug_rows(status);
             let n = rows.len();
             let two_columns = n > 10;
             let n_left = if two_columns { n.div_ceil(2) } else { n };
@@ -288,7 +286,7 @@ pub(crate) fn show(
 // Debug overlay modes: Full, Minimal (TOP-RIGHT), or Off.
 match app.settings.stream_debug_mode {
     StreamDebugMode::Full if !streaming.status.is_empty() => {
-        let rows = build_debug_rows(&streaming.status, &app.settings);
+        let rows = build_debug_rows(&streaming.status);
 
         if !rows.is_empty() {
             const ROW_HEIGHT: f32 = 13.0_f32;
