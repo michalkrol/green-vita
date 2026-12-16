@@ -131,8 +131,8 @@ impl DirectVideoOutput {
         // display interval before recycling that slot prevents texture-race
         // artifacts that appear as blocky corruption.
         //
-        // 0.5.47: the UI-presented path (HUD, menus) uses all 4 display
-        // slots, like B4. With the old 2-slot ring the fast path never found
+        // 0.5.47: the UI-presented path (menus, the PS banner, the stats
+        // overlay with direct present off) uses all 4 display slots, like B4. With the old 2-slot ring the fast path never found
         // a slot (displayed + last displayed), so every decode waited for the
         // UI to pick up the previous frame (~5 ms median). Once the
         // low-delay decoder made each call ~13 ms, decode + wait + yield ran

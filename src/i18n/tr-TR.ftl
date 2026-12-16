@@ -113,7 +113,7 @@ settings-swap-shoulders-sub = L/R, LT/RT gibi; L2/R2 dokunma alanları ise LB/RB
 settings-rear-touch-sub = Arka dokunmatik yüzeyin alanları L2/R2/L3/R3 tuşlarına basar. Konsolu arkasından tutuyorsanız kapatın.
 settings-front-touch-sub = Ekranın alanları, oyun için dokunmatik imleç olmak yerine L2/R2/L3/R3 tuşlarına basar.
 settings-ps-button-capture = PS tuşunu yakala
-settings-ps-button-capture-sub = Dokun = Xbox rehberi. Basılı tut, bırak ve tekrar bas = Vita ana ekranı; basılı tutmaya devam et = Vita hızlı menüsü. Kapalı = PS tuşu normal çalışır.
+settings-ps-button-capture-sub = Dokun = Xbox rehberi. Çubuk maviye dönene kadar basılı tut ve bırak = Vita ana ekranı; basılı tutmaya devam et = Vita hızlı menüsü. Kapalı = PS tuşu normal çalışır.
 settings-menu-shortcut = Hızlı menü: { $combo }
 settings-menu-shortcut-sub = Yayın sırasında hızlı menüyü açar: SELECT tuşunu basılı tutup ikinci tuşa basın. Tek başına SELECT her zaman oyuna gider. SELECT + PS için “PS tuşunu yakala” açık olmalıdır.
 settings-section-controls = Kontroller

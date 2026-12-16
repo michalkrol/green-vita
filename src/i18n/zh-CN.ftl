@@ -113,7 +113,7 @@ settings-swap-shoulders-sub = L/R 作为 LT/RT，L2/R2 的触控区域作为 LB/
 settings-rear-touch-sub = 背面触控板的区域按下 L2/R2/L3/R3。如果握持背面，请关闭。
 settings-front-touch-sub = 屏幕区域按下 L2/R2/L3/R3，而不是作为游戏的触控指针。
 settings-ps-button-capture = 捕获 PS 键
-settings-ps-button-capture-sub = 轻按 = Xbox 指南。长按、松开再按一次 = Vita 主屏幕；继续按住 = Vita 快捷菜单。关闭 = PS 键照常工作。
+settings-ps-button-capture-sub = 轻按 = Xbox 指南。按住直到进度条变蓝再松开 = Vita 主屏幕；继续按住 = Vita 快捷菜单。关闭 = PS 键照常工作。
 settings-menu-shortcut = 快捷菜单：{ $combo }
 settings-menu-shortcut-sub = 串流时打开快捷菜单：按住 SELECT，再按第二个键。单独按 SELECT 始终发送给游戏。SELECT + PS 需要开启“捕获 PS 键”。
 settings-section-controls = 操作

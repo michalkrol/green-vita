@@ -242,8 +242,8 @@ pub async fn run(mut app: App) -> Result<()> {
             crate::ps_button::PsButtonTick::Idle => {}
         }
         // SELECT + PS quick-menu combo (needs the PS lock, i.e. capture on):
-        // PS down while SELECT is held, either order, before the 600 ms
-        // passthrough arms (which drops the lock). The press is consumed so
+        // PS down while SELECT is held, either order, before the hand-off to
+        // the Vita arms the passthrough (which drops the lock). The press is consumed so
         // it fires no Xbox Guide and keeps the lock until released.
         if streaming_unpaused
             && app.settings.menu_combo() == MenuShortcut::SelectPs
@@ -293,8 +293,8 @@ pub async fn run(mut app: App) -> Result<()> {
             None
         };
 
-        // Perf-plan stage 2b: while streaming unpaused with the video HUD off
-        // and no gesture pending, present the frame without running the UI
+        // Perf-plan stage 2b: while streaming unpaused with no menu, PS banner
+        // or UI-drawn overlay, present the frame without running the UI
         // toolkit (its work measured 1.3-1.5 ms per frame on the Vita). egui
         // events are carried over to the next UI frame.
         let hud_drawn_by_decoder = crate::shell::direct_present::DIRECT_MODE
@@ -317,8 +317,8 @@ pub async fn run(mut app: App) -> Result<()> {
 
         // B4 (2026-12-13): with no UI to draw, the decoder thread presents
         // each frame itself (IMMEDIATE) and this loop only polls input. Set
-        // every iteration, so opening a menu/HUD hands the display back to the
-        // SDL path on the next vblank.
+        // every iteration, so opening a menu or the PS banner hands the
+        // display back to the SDL path on the next vblank.
         let decoder_presents = crate::shell::direct_present::DIRECT_MODE
             .load(std::sync::atomic::Ordering::Relaxed)
             && !ui_needed

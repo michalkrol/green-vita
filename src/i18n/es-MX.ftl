@@ -113,7 +113,7 @@ settings-swap-shoulders-sub = L/R actúan como LT/RT y las zonas táctiles de L2
 settings-rear-touch-sub = Las zonas del panel táctil trasero pulsan L2/R2/L3/R3. Desactívalo si sostienes la consola por detrás.
 settings-front-touch-sub = Las zonas de la pantalla pulsan L2/R2/L3/R3 en lugar de servir de puntero táctil para el juego.
 settings-ps-button-capture = Capturar botón PS
-settings-ps-button-capture-sub = Toque = guía de Xbox. Mantener, soltar y volver a pulsar = pantalla de inicio de Vita; seguir manteniendo = menú rápido de Vita. Desactivado = el botón PS funciona como siempre.
+settings-ps-button-capture-sub = Toque = guía de Xbox. Mantener hasta que la barra se vuelva azul y soltar = pantalla de inicio de Vita; seguir manteniendo = menú rápido de Vita. Desactivado = el botón PS funciona como siempre.
 settings-menu-shortcut = Menú rápido: { $combo }
 settings-menu-shortcut-sub = Abre el menú rápido durante la transmisión: mantén presionado SELECT y presiona el segundo botón. SELECT por sí solo siempre va al juego. SELECT + PS requiere “Capturar botón PS”.
 settings-section-controls = Controles

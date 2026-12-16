@@ -113,7 +113,7 @@ settings-swap-shoulders-sub = L/R fungerar som LT/RT och pekzonerna för L2/R2 s
 settings-rear-touch-sub = Zonerna på den bakre pekytan trycker L2/R2/L3/R3. Stäng av om du håller i baksidan.
 settings-front-touch-sub = Skärmens zoner trycker L2/R2/L3/R3 i stället för att fungera som pekare i spelet.
 settings-ps-button-capture = Fånga PS-knappen
-settings-ps-button-capture-sub = Tryck = Xbox-guide. Håll, släpp och tryck igen = Vitas hemskärm; fortsätt hålla = Vitas snabbmeny. Av = PS-knappen fungerar som vanligt.
+settings-ps-button-capture-sub = Tryck = Xbox-guide. Håll tills stapeln blir blå och släpp = Vitas hemskärm; fortsätt hålla = Vitas snabbmeny. Av = PS-knappen fungerar som vanligt.
 settings-menu-shortcut = Snabbmeny: { $combo }
 settings-menu-shortcut-sub = Öppnar snabbmenyn under streaming: håll in SELECT och tryck sedan på den andra knappen. Bara SELECT går alltid till spelet. SELECT + PS kräver ”Fånga PS-knappen”.
 settings-section-controls = Kontroller

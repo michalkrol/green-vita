@@ -113,7 +113,7 @@ settings-swap-shoulders-sub = L/R funzionano come LT/RT e le zone touch di L2/R2
 settings-rear-touch-sub = Le zone del touchpad posteriore premono L2/R2/L3/R3. Disattivalo se impugni il retro.
 settings-front-touch-sub = Le zone dello schermo premono L2/R2/L3/R3 invece di fare da puntatore touch per il gioco.
 settings-ps-button-capture = Cattura tasto PS
-settings-ps-button-capture-sub = Tocco = guida Xbox. Tieni, rilascia e premi di nuovo = schermata Home della Vita; continua a tenere = menu rapido della Vita. Off = il tasto PS funziona normalmente.
+settings-ps-button-capture-sub = Tocco = guida Xbox. Tieni premuto finché la barra diventa blu, poi rilascia = schermata Home della Vita; continua a tenere = menu rapido della Vita. Off = il tasto PS funziona normalmente.
 settings-menu-shortcut = Menu rapido: { $combo }
 settings-menu-shortcut-sub = Apre il menu rapido durante lo streaming: tieni premuto SELECT, poi premi il secondo tasto. SELECT da solo va sempre al gioco. SELECT + PS richiede «Cattura tasto PS».
 settings-section-controls = Comandi

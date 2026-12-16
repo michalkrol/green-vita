@@ -113,7 +113,7 @@ settings-swap-shoulders-sub = يعمل L/R كـ LT/RT، وتعمل مناطق ا
 settings-rear-touch-sub = تضغط مناطق لوحة اللمس الخلفية على L2/R2/L3/R3. أوقفه إذا كنت تمسك الجهاز من الخلف.
 settings-front-touch-sub = تضغط مناطق الشاشة على L2/R2/L3/R3 بدلًا من العمل كمؤشر لمس في اللعبة.
 settings-ps-button-capture = التقاط زر PS
-settings-ps-button-capture-sub = نقرة = دليل Xbox. ضغط مطول ثم ترك ثم ضغط مرة أخرى = شاشة Vita الرئيسية؛ الاستمرار في الضغط = قائمة Vita السريعة. إيقاف = يعمل زر PS كالمعتاد.
+settings-ps-button-capture-sub = نقرة = دليل Xbox. اضغط مطولاً حتى يصبح الشريط أزرق ثم اترك = شاشة Vita الرئيسية؛ الاستمرار في الضغط = قائمة Vita السريعة. إيقاف = يعمل زر PS كالمعتاد.
 settings-menu-shortcut = القائمة السريعة: { $combo }
 settings-menu-shortcut-sub = يفتح القائمة السريعة أثناء البث: اضغط مطولًا على SELECT ثم اضغط الزر الثاني. زر SELECT وحده يذهب دائمًا إلى اللعبة. يتطلب SELECT + PS تفعيل «التقاط زر PS».
 settings-section-controls = التحكم

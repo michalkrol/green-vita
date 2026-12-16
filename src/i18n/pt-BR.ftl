@@ -113,7 +113,7 @@ settings-swap-shoulders-sub = L/R funcionam como LT/RT, e as zonas de toque de L
 settings-rear-touch-sub = As zonas do touchpad traseiro pressionam L2/R2/L3/R3. Desative se você segura o console pela traseira.
 settings-front-touch-sub = As zonas da tela pressionam L2/R2/L3/R3 em vez de funcionar como ponteiro de toque no jogo.
 settings-ps-button-capture = Capturar botão PS
-settings-ps-button-capture-sub = Toque = guia do Xbox. Segurar, soltar e apertar de novo = tela inicial do Vita; continuar segurando = menu rápido do Vita. Desligado = o botão PS funciona normalmente.
+settings-ps-button-capture-sub = Toque = guia do Xbox. Segurar até a barra ficar azul e soltar = tela inicial do Vita; continuar segurando = menu rápido do Vita. Desligado = o botão PS funciona normalmente.
 settings-menu-shortcut = Menu rápido: { $combo }
 settings-menu-shortcut-sub = Abre o menu rápido durante o streaming: segure SELECT e aperte o segundo botão. SELECT sozinho sempre vai para o jogo. SELECT + PS exige “Capturar botão PS”.
 settings-section-controls = Controles

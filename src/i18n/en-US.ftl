@@ -115,7 +115,7 @@ settings-rear-touch-sub = The rear touchpad's zones press L2/R2/L3/R3. Turn off 
 settings-front-touch-auxiliary-buttons = Front touch for L2/R2/L3/R3
 settings-front-touch-sub = The front screen's zones press L2/R2/L3/R3 instead of acting as a touch pointer for the game.
 settings-ps-button-capture = Capture PS button
-settings-ps-button-capture-sub = Tap = Xbox guide. Hold, release and press again = Vita home screen; keep holding = Vita Quick Menu. Off = the PS button works as usual.
+settings-ps-button-capture-sub = Tap = Xbox guide. Hold until the bar turns blue, then let go = Vita home screen; keep holding = Vita Quick Menu. Off = the PS button works as usual.
 settings-menu-shortcut = Quick menu: { $combo }
 settings-menu-shortcut-sub = Opens the quick menu while streaming: hold SELECT, then press the second button. SELECT on its own always goes to the game. SELECT + PS needs “Capture PS button”.
 settings-video-bitrate-cap = Bitrate cap: { $kbps } kbps

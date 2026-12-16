@@ -7,16 +7,17 @@
 //! (`SCE_CTRL_PSBUTTON`, 0x00010000) in ordinary `sceCtrlPeekBufferPositiveExt2`
 //! samples. Pure userland — no hooks, no kernel modules.
 //!
-//! Gestures — three press tiers (user-specified on-device, 2026-11-09):
-//! tap (release <= 350 ms) -> [`PsButtonTick::GuidePressed`] (host draws the
-//! Xbox guide); hold >= 400 ms -> unlock + a 2 s passthrough window
-//! ([`PsButtonTick::PassthroughArmed`]); the user's *next* press then reaches
-//! the Vita shell and opens the home screen. SceShell is edge-triggered — it
-//! acts on press rising edges — so we never rely on the currently-held press;
-//! the re-lock waits for release and the shell sees a fresh rising edge.
-//! Keeping the button held after the unlock hands control to the OS, whose
-//! own long-press Quick Menu is the third tier (a deliberate one, per the
-//! same device feedback).
+//! Gestures — three press tiers (user-specified on-device, 2026-11-09;
+//! retimed 2026-12-16): tap (release <= 350 ms) ->
+//! [`PsButtonTick::GuidePressed`] (host draws the Xbox guide); hold >= 400 ms
+//! -> unlock + a 2 s passthrough window ([`PsButtonTick::PassthroughArmed`]).
+//! Releasing then lands on the Vita home screen (device finding: the shell
+//! acts on the unlocked release edge); a fresh press inside the window
+//! reaches the shell too, and the re-lock waits for release. Keeping the
+//! button held hands control to the OS, whose own long-press Quick Menu is
+//! the third tier (a deliberate one). The shell times that long press from
+//! the physical press, so the unlock must come well before it (see
+//! `PS_HOLD_TO_VITA_MS`).
 //!
 //! Resilience (brainstorm §6): the lock fails open. `spawn_watchdog` runs on
 //! CPU 1; if the main loop stalls > 5 s while the lock is held it unlocks and
@@ -44,9 +45,9 @@ use vitasdk_sys::{
 /// Shell acts on press rising edges, so gestures are release-edge detected
 /// and re-lock defers past any held button (brainstorm §4/§5). Three press
 /// tiers (user-specified on-device, 2026-11-09): tap -> host Guide; hold
-/// >= PS_HOLD_TO_VITA_MS -> unlock + passthrough window (release and press
-/// again for the Vita home screen); keep holding -> the OS's own Quick Menu,
-/// which takes over once the button is unlocked and held.
+/// >= PS_HOLD_TO_VITA_MS -> unlock + passthrough window (release for the
+/// Vita home screen); keep holding -> the OS's own Quick Menu, which takes
+/// over once the button is unlocked and held.
 const PS_TAP_MAX_MS: i64 = 350;
 /// Must stay well below the shell's own long-press time, which it counts
 /// from the PHYSICAL press even while the button is locked: 1200 ms was
@@ -190,10 +191,10 @@ pub fn tick(capture_enabled: bool, streaming_unpaused: bool) -> PsButtonTick {
                 && IS_PS_LOCKED.load(Ordering::Relaxed)
             {
                 // Mid-hold tier: unlock and open the passthrough window —
-                // the user releases and presses again for the Vita home
-                // screen (a clean rising edge the edge-triggered shell
-                // acts on). Keep holding instead and the OS's own long-press
-                // Quick Menu takes over (that shell behavior is the third,
+                // the user releases for the Vita home screen (the shell acts
+                // on the unlocked release edge; a fresh press inside the
+                // window works too). Keep holding instead and the OS's own
+                // long-press Quick Menu takes over (that shell behavior is the third,
                 // intentional tier), while the window expires on release and
                 // the lock is restored on a later tick.
                 ARMED_THIS_PRESS.store(true, Ordering::Relaxed);

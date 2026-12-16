@@ -113,7 +113,7 @@ settings-swap-shoulders-sub = L/R이 LT/RT로, L2/R2 터치 영역이 LB/RB로 �
 settings-rear-touch-sub = 후면 터치패드 영역이 L2/R2/L3/R3를 누릅니다. 뒷면을 잡고 플레이한다면 끄세요.
 settings-front-touch-sub = 화면 영역이 게임의 터치 포인터 대신 L2/R2/L3/R3를 누릅니다.
 settings-ps-button-capture = PS 버튼 가로채기
-settings-ps-button-capture-sub = 짧게 = Xbox 가이드. 길게 누른 뒤 떼고 다시 누르기 = Vita 홈 화면, 계속 누르기 = Vita 빠른 메뉴. 끄기 = PS 버튼이 평소처럼 동작합니다.
+settings-ps-button-capture-sub = 짧게 = Xbox 가이드. 막대가 파랗게 될 때까지 누른 뒤 떼기 = Vita 홈 화면, 계속 누르기 = Vita 빠른 메뉴. 끄기 = PS 버튼이 평소처럼 동작합니다.
 settings-menu-shortcut = 빠른 메뉴: { $combo }
 settings-menu-shortcut-sub = 스트리밍 중 빠른 메뉴를 엽니다. SELECT를 누른 채 두 번째 버튼을 누르세요. SELECT만 누르면 항상 게임으로 전달됩니다. SELECT + PS는 'PS 버튼 가로채기'가 켜져 있어야 합니다.
 settings-section-controls = 조작

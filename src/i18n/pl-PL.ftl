@@ -113,7 +113,7 @@ settings-swap-shoulders-sub = L/R działają jak LT/RT, a strefy dotykowe L2/R2 
 settings-rear-touch-sub = Strefy tylnego panelu dotykowego naciskają L2/R2/L3/R3. Wyłącz, jeśli trzymasz konsolę za tył.
 settings-front-touch-sub = Strefy ekranu naciskają L2/R2/L3/R3 zamiast działać jak wskaźnik dotykowy w grze.
 settings-ps-button-capture = Przechwytuj przycisk PS
-settings-ps-button-capture-sub = Dotknięcie = przewodnik Xbox. Przytrzymaj, puść i naciśnij ponownie = ekran główny Vity; trzymaj dłużej = szybkie menu Vity. Wyłączone = przycisk PS działa jak zwykle.
+settings-ps-button-capture-sub = Dotknięcie = przewodnik Xbox. Przytrzymaj, aż pasek zmieni kolor na niebieski, i puść = ekran główny Vity; trzymaj dłużej = szybkie menu Vity. Wyłączone = przycisk PS działa jak zwykle.
 settings-menu-shortcut = Szybkie menu: { $combo }
 settings-menu-shortcut-sub = Otwiera szybkie menu podczas streamu: przytrzymaj SELECT, potem naciśnij drugi przycisk. Sam SELECT zawsze trafia do gry. SELECT + PS wymaga opcji „Przechwytuj przycisk PS”.
 settings-section-controls = Sterowanie

@@ -113,7 +113,7 @@ settings-swap-shoulders-sub = L/R werken als LT/RT, en de aanraakzones voor L2/R
 settings-rear-touch-sub = De zones van het achterste touchpad drukken L2/R2/L3/R3 in. Zet uit als je de achterkant vasthoudt.
 settings-front-touch-sub = De zones van het scherm drukken L2/R2/L3/R3 in, in plaats van als aanraakaanwijzer voor de game te werken.
 settings-ps-button-capture = PS-knop onderscheppen
-settings-ps-button-capture-sub = Tik = Xbox-gids. Vasthouden, loslaten en opnieuw drukken = Vita-startscherm; blijven vasthouden = Vita-snelmenu. Uit = de PS-knop werkt zoals normaal.
+settings-ps-button-capture-sub = Tik = Xbox-gids. Vasthouden tot de balk blauw wordt, dan loslaten = Vita-startscherm; blijven vasthouden = Vita-snelmenu. Uit = de PS-knop werkt zoals normaal.
 settings-menu-shortcut = Snelmenu: { $combo }
 settings-menu-shortcut-sub = Opent het snelmenu tijdens het streamen: houd SELECT ingedrukt en druk dan op de tweede knop. SELECT alleen gaat altijd naar de game. SELECT + PS vereist ‘PS-knop onderscheppen’.
 settings-section-controls = Bediening

@@ -113,7 +113,7 @@ settings-swap-shoulders-sub = L/RがLT/RTとして、L2/R2のタッチ領域がL
 settings-rear-touch-sub = 背面タッチパッドの領域でL2/R2/L3/R3を押します。背面を握る場合はオフにしてください。
 settings-front-touch-sub = 画面の領域が、ゲーム用のタッチポインターではなくL2/R2/L3/R3として働きます。
 settings-ps-button-capture = PSボタンを取得
-settings-ps-button-capture-sub = 短押し = Xboxガイド。長押しして離し、もう一度押す = Vitaのホーム画面。押し続ける = Vitaのクイックメニュー。オフ = PSボタンは通常どおり動作します。
+settings-ps-button-capture-sub = 短押し = Xboxガイド。バーが青くなるまで長押しして離す = Vitaのホーム画面。押し続ける = Vitaのクイックメニュー。オフ = PSボタンは通常どおり動作します。
 settings-menu-shortcut = クイックメニュー: { $combo }
 settings-menu-shortcut-sub = ストリーミング中にクイックメニューを開きます。SELECT を押したまま、もう一方のボタンを押します。SELECT だけならゲームに送られます。SELECT + PS には「PSボタンを取得」が必要です。
 settings-section-controls = 操作

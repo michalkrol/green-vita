@@ -113,7 +113,7 @@ settings-swap-shoulders-sub = L/R wirken als LT/RT, die Touch-Zonen für L2/R2 a
 settings-rear-touch-sub = Die Zonen des hinteren Touchpads drücken L2/R2/L3/R3. Ausschalten, wenn du die Rückseite festhältst.
 settings-front-touch-sub = Die Zonen des Bildschirms drücken L2/R2/L3/R3, statt als Touch-Zeiger für das Spiel zu dienen.
 settings-ps-button-capture = PS-Taste abfangen
-settings-ps-button-capture-sub = Tippen = Xbox-Guide. Halten, loslassen und erneut drücken = Vita-Startbildschirm; weiter halten = Vita-Schnellmenü. Aus = die PS-Taste funktioniert wie gewohnt.
+settings-ps-button-capture-sub = Tippen = Xbox-Guide. Halten, bis der Balken blau wird, dann loslassen = Vita-Startbildschirm; weiter halten = Vita-Schnellmenü. Aus = die PS-Taste funktioniert wie gewohnt.
 settings-menu-shortcut = Schnellmenü: { $combo }
 settings-menu-shortcut-sub = Öffnet das Schnellmenü während des Streams: SELECT halten, dann die zweite Taste drücken. SELECT allein geht immer an das Spiel. SELECT + PS erfordert „PS-Taste abfangen“.
 settings-section-controls = Steuerung

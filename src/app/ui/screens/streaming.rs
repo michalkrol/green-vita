@@ -23,6 +23,14 @@ fn extract_field(status: &str, key: &str) -> String {
     }
 }
 
+/// Full overlay layout in points, shared by the egui overlay (`show`) and the
+/// decoder-drawn one (`hud_overlay_texts`) so the two cannot drift apart.
+const FULL_HUD_ROW_HEIGHT: f32 = 13.0;
+const FULL_HUD_LABEL_WIDTH: usize = 16;
+const FULL_HUD_PAD: f32 = 8.0;
+const FULL_HUD_GAP: f32 = 12.0;
+const FULL_HUD_COLUMN_GAP: f32 = 32.0;
+
 /// Build cached debug rows (rebuild ≤ every 250 ms to avoid per-frame overhead).
 /// The matrix is recomputed no more than once per 250 ms window.
 /// Each row is a fixed-width cell: padded label + right-aligned value, so when a value's
@@ -38,66 +46,64 @@ fn build_debug_rows(status: &str) -> Vec<String> {
     {
         return rows.clone();
     }
-    {
-        let f = |key: &str| extract_field(status, key);
-        let dp = f("d/p:");
-        let da = f("d/a:");
-        let repl = f("repl:");
-        let skip = f("skip:");
-        let hwb = f("hwb:");
-        let lag = f("lag:");
-        let bw = f("bw:");
-        let lagmax = f("lagMax:");
-        let cta = f("cta:");
-        let cta_max = f("ctaMax:");
-        let q = f(" q:");
-        let aq = f(" aq:");
-        let age_max = f("ageMax:");
-        let pick_max = f("pickMax:");
-        let gaps = f("gaps:");
-        let rs = f("rs:");
-        let tw_s = f("tw:");
-        let dec_lag = f("dl:");
-        let pick = f("pick:");
-        let enc = f("enc:");
-        let err = f("err:");
-        let cs = f("cs:");
-        let rxd = f("rxd:");
-        let rcpu = f("rcpu:");
-        let ui = f("ui:");
-        let uw = f("uw:");
-        let kf = f("kf:");
-        let idr = f("idr:");
-        let scr = f("scr:");
+    let f = |key: &str| extract_field(status, key);
+    let dp = f("d/p:");
+    let da = f("d/a:");
+    let repl = f("repl:");
+    let skip = f("skip:");
+    let hwb = f("hwb:");
+    let lag = f("lag:");
+    let bw = f("bw:");
+    let lagmax = f("lagMax:");
+    let cta = f("cta:");
+    let cta_max = f("ctaMax:");
+    let q = f(" q:");
+    let aq = f(" aq:");
+    let age_max = f("ageMax:");
+    let pick_max = f("pickMax:");
+    let gaps = f("gaps:");
+    let rs = f("rs:");
+    let tw_s = f("tw:");
+    let dec_lag = f("dl:");
+    let pick = f("pick:");
+    let enc = f("enc:");
+    let err = f("err:");
+    let cs = f("cs:");
+    let rxd = f("rxd:");
+    let rcpu = f("rcpu:");
+    let ui = f("ui:");
+    let uw = f("uw:");
+    let kf = f("kf:");
+    let idr = f("idr:");
+    let scr = f("scr:");
 
-        const LABEL_WIDTH: usize = 16;
-        const VALUE_WIDTH: usize = 8;
+    const LABEL_WIDTH: usize = FULL_HUD_LABEL_WIDTH;
+    const VALUE_WIDTH: usize = 8;
 
-        let res = if enc.is_empty() { "?".to_string() } else { enc };
-        let err_val = if err.is_empty() { "0".to_string() } else { err };
-        let color_val = if cs.is_empty() { "BT.709".to_string() } else { cs };
+    let res = if enc.is_empty() { "?".to_string() } else { enc };
+    let err_val = if err.is_empty() { "0".to_string() } else { err };
+    let color_val = if cs.is_empty() { "BT.709".to_string() } else { cs };
 
-        let new_rows: Vec<String> = vec![
-            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("Dec/Pres:{}", dp), format!("Dec/Pip:{}ms", da)),
-            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("Repl:{}", repl), format!("Skip:{}", skip)),
-            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("HWbuf:{}", hwb), format!("Lag:{}ms", lag)),
-            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("BW:{}kbps", bw), format!("LagMx:{}ms", lagmax)),
-            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("CTA:{}ms", cta), format!("CTAMx:{}ms", cta_max)),
-            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("Q:{}us", q), format!("AQ:{}ms", aq)),
-            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("AgeMx:{}us", age_max), format!("DecLag:{}", dec_lag)),
-            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("Resync:{}", rs), format!("Gaps:{}", gaps)),
-            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("TWCC:{}", tw_s), format!("RxCPU:{}ms", rcpu)),
-            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("Pick:{}us", pick), format!("PickMx:{}us", pick_max)),
-            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", "Decoder:avcdec", format!("Res:{}", res)),
-            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("Color:{}", color_val), format!("Err:{}", err_val)),
-            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("UIloop:{}ms", ui), format!("UIwork:{}ms", uw)),
-            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("KfReq:{}", kf), format!("IDR:{}KB", idr)),
-            format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("RxdMax:{}", rxd), format!("Scratch:{}", scr)),
-        ];
+    let new_rows: Vec<String> = vec![
+        format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("Dec/Pres:{}", dp), format!("Dec/Pip:{}ms", da)),
+        format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("Repl:{}", repl), format!("Skip:{}", skip)),
+        format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("HWbuf:{}", hwb), format!("Lag:{}ms", lag)),
+        format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("BW:{}kbps", bw), format!("LagMx:{}ms", lagmax)),
+        format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("CTA:{}ms", cta), format!("CTAMx:{}ms", cta_max)),
+        format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("Q:{}us", q), format!("AQ:{}ms", aq)),
+        format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("AgeMx:{}us", age_max), format!("DecLag:{}", dec_lag)),
+        format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("Resync:{}", rs), format!("Gaps:{}", gaps)),
+        format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("TWCC:{}", tw_s), format!("RxCPU:{}ms", rcpu)),
+        format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("Pick:{}us", pick), format!("PickMx:{}us", pick_max)),
+        format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", "Decoder:avcdec", format!("Res:{}", res)),
+        format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("Color:{}", color_val), format!("Err:{}", err_val)),
+        format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("UIloop:{}ms", ui), format!("UIwork:{}ms", uw)),
+        format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("KfReq:{}", kf), format!("IDR:{}KB", idr)),
+        format!("{:<LABEL_WIDTH$}{:>VALUE_WIDTH$}", format!("RxdMax:{}", rxd), format!("Scratch:{}", scr)),
+    ];
 
-        *cache = Some((std::time::Instant::now(), new_rows.clone()));
-        new_rows
-    }
+    *cache = Some((std::time::Instant::now(), new_rows.clone()));
+    new_rows
 }
 
 /// 0.5.47: the stats HUD as texts in framebuffer pixels, for the decoder to
@@ -141,11 +147,11 @@ pub(crate) fn hud_overlay_texts(
             ]
         }
         StreamDebugMode::Full => {
-            const ROW_HEIGHT: f32 = 13.0;
-            const LABEL_WIDTH: usize = 16;
-            const PAD: f32 = 8.0;
-            const GAP: f32 = 12.0;
-            const COLUMN_GAP: f32 = 32.0;
+            const ROW_HEIGHT: f32 = FULL_HUD_ROW_HEIGHT;
+            const LABEL_WIDTH: usize = FULL_HUD_LABEL_WIDTH;
+            const PAD: f32 = FULL_HUD_PAD;
+            const GAP: f32 = FULL_HUD_GAP;
+            const COLUMN_GAP: f32 = FULL_HUD_COLUMN_GAP;
             let rows = build_debug_rows(status);
             let n = rows.len();
             let two_columns = n > 10;
@@ -249,7 +255,7 @@ pub(crate) fn show(
                         painter.rect_stroke(
                             square,
                             0.0,
-                            egui::Stroke::new(2.0, egui::Color32::BLACK),
+                            egui::Stroke::new(2.0_f32, egui::Color32::BLACK),
                             egui::StrokeKind::Inside,
                         );
                     } else {
@@ -257,7 +263,7 @@ pub(crate) fn show(
                         painter.rect_stroke(
                             square,
                             0.0,
-                            egui::Stroke::new(2.0, egui::Color32::WHITE),
+                            egui::Stroke::new(2.0_f32, egui::Color32::WHITE),
                             egui::StrokeKind::Inside,
                         );
                     }
@@ -289,17 +295,16 @@ match app.settings.stream_debug_mode {
         let rows = build_debug_rows(&streaming.status);
 
         if !rows.is_empty() {
-            const ROW_HEIGHT: f32 = 13.0_f32;
-            const LABEL_WIDTH: usize = 16;
-            const PAD: f32 = 8.0;
-            const GAP: f32 = 12.0;
-            const COLUMN_GAP: f32 = 32.0;
+            const ROW_HEIGHT: f32 = FULL_HUD_ROW_HEIGHT;
+            const LABEL_WIDTH: usize = FULL_HUD_LABEL_WIDTH;
+            const PAD: f32 = FULL_HUD_PAD;
+            const GAP: f32 = FULL_HUD_GAP;
+            const COLUMN_GAP: f32 = FULL_HUD_COLUMN_GAP;
             let n = rows.len();
 
             // Two-column layout when many rows (>10), otherwise single column
             let two_columns = n > 10;
             let n_left = if two_columns { (n + 1) / 2 } else { n };
-            let n_right = if two_columns { n - n_left } else { 0 };
 
             // 2026-11-01 fix: the panel is as tall as the TALLER column
             // (left), not all n rows stacked — right-column rows are
