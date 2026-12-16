@@ -267,42 +267,20 @@ pub(super) fn menu_item(
     response.clicked()
 }
 
-/// A "hold to pause" ring: dim full circle plus a bright wedge that sweeps in with `progress`.
-pub fn draw_hold_progress_ring(ui: &mut egui::Ui, progress: f32) {
-    const SIZE: f32 = 56.0;
-    const RADIUS: f32 = 20.0;
-    const RING_SEGMENTS: usize = 48;
-
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(SIZE, SIZE), egui::Sense::hover());
-    let center = rect.center();
-    let painter = ui.painter();
-
-    painter.circle_filled(center, RADIUS + 4.0, egui::Color32::from_black_alpha(140));
-    painter.circle_stroke(
-        center,
-        RADIUS,
-        egui::Stroke::new(3.0_f32, egui::Color32::from_white_alpha(60)),
-    );
-
-    let progress = progress.clamp(0.0, 1.0);
-    if progress <= 0.0 {
-        return;
+/// The quick-menu combo as shown to players ("SELECT + START"); button
+/// names stay untranslated, like everywhere else in the UI.
+pub fn menu_combo_label(combo: crate::settings::MenuShortcut) -> &'static str {
+    match combo {
+        crate::settings::MenuShortcut::SelectStart => "SELECT + START",
+        crate::settings::MenuShortcut::SelectPs => "SELECT + PS",
     }
-    // Starts at 12 o'clock (`-FRAC_PI_2`) and sweeps clockwise.
-    let start_angle = -std::f32::consts::FRAC_PI_2;
-    let steps = (RING_SEGMENTS as f32 * progress).ceil().max(1.0) as usize;
-    let mut points = Vec::with_capacity(steps + 2);
-    points.push(center);
-    for step in 0..=steps {
-        let t = (step as f32 / RING_SEGMENTS as f32).min(progress);
-        let angle = start_angle + t * std::f32::consts::TAU;
-        points.push(center + RADIUS * egui::vec2(angle.cos(), angle.sin()));
-    }
-    painter.add(egui::Shape::convex_polygon(
-        points,
-        egui::Color32::WHITE,
-        egui::Stroke::NONE,
-    ));
+}
+
+/// Fluent args `{ $combo }` for the strings that name the quick-menu combo.
+pub fn menu_combo_args(combo: crate::settings::MenuShortcut) -> fluent_bundle::FluentArgs<'static> {
+    let mut args = fluent_bundle::FluentArgs::new();
+    args.set("combo", crate::i18n::arg_string(menu_combo_label(combo)));
+    args
 }
 
 /// Draws one line of (translated) text, shrinking the font so the line fits

@@ -48,9 +48,54 @@ pub(crate) fn show(ctx: &egui::Context, app: &App) {
                 _ => {}
             }
             ui.add_space(16.0);
+            controls_banner(ui, app, theme, &i18n);
+            ui.add_space(12.0);
             ui.colored_label(theme.text, i18n.text("connecting-cancel"));
         });
     });
+}
+
+/// Big "how to control the stream" banner shown while the session starts
+/// (0.5.47): the combo that opens the quick menu right now, what the PS
+/// button does (captured or native), and that SELECT alone goes to the game.
+/// Drawn here because in-stream hints are not visible once the decoder
+/// presents frames directly.
+fn controls_banner(ui: &mut egui::Ui, app: &App, theme: Theme, i18n: &I18n) {
+    let combo = app.settings.menu_combo();
+    egui::Frame::NONE
+        .fill(egui::Color32::from_rgb(0x1c, 0x1f, 0x24))
+        .stroke(egui::Stroke::new(2.0_f32, theme.accent))
+        .corner_radius(8.0)
+        .inner_margin(egui::Margin::symmetric(20, 12))
+        .show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.label(
+                    egui::RichText::new(i18n.text_with(
+                        "banner-menu-combo",
+                        crate::app::ui::widgets::menu_combo_args(combo),
+                    ))
+                    .size(26.0)
+                    .strong()
+                    .color(theme.text_bright),
+                );
+                ui.add_space(6.0);
+                let ps_key = if app.settings.ps_button_capture {
+                    "banner-ps-captured"
+                } else {
+                    "banner-ps-native"
+                };
+                ui.label(
+                    egui::RichText::new(i18n.text(ps_key))
+                        .size(17.0)
+                        .color(theme.text_bright),
+                );
+                ui.label(
+                    egui::RichText::new(i18n.text("banner-select-game"))
+                        .size(15.0)
+                        .color(theme.text),
+                );
+            });
+        });
 }
 
 fn field(i18n: &I18n, key: &'static str, value: &str) -> String {

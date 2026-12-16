@@ -28,7 +28,11 @@ mode-select-home-subtitle = Von deiner Xbox zu Hause streamen
 
 paused-resume = Zurück zum Spiel
 
-streaming-hold-back = SELECT gedrückt halten, um das Schnellmenü zu öffnen
+streaming-menu-combo = { $combo } drücken, um das Schnellmenü zu öffnen
+banner-menu-combo = { $combo } = Schnellmenü
+banner-ps-captured = PS-Taste abfangen: AN · PS tippen = Xbox-Guide · PS halten = Vita-Startbildschirm
+banner-ps-native = PS-Taste abfangen: AUS · PS = Vita-Startbildschirm
+banner-select-game = SELECT allein geht an das Spiel
 connecting-cancel = Kreis drücken zum Abbrechen
 token-starting-sign-in = Microsoft-Anmeldung wird gestartet...
 token-at-uri = unter { $uri }
@@ -94,7 +98,7 @@ paused-xbox-guide = Xbox-Guide
 paused-latency-test = Latenztest
 paused-exit-stream = Stream beenden
 paused-quit-app = App beenden (LiveArea)
-paused-hint-view = SELECT halten = dieses Menü
+paused-hint-menu-combo = { $combo } = dieses Menü
 paused-hint-ps = PS tippen = Xbox-Guide · PS halten = Vita-Startbildschirm
 streaming-ps-hold-hint = Loslassen, dann PS erneut drücken = Vita-Startbildschirm · weiter halten = Vita-Schnellmenü
 net-cap-advice = Verbindungstest: { $mbps } Mbit/s, { $rtt } ms RTT — empfohlenes Limit: { $kbps } kbit/s
@@ -106,6 +110,8 @@ settings-rear-touch-sub = Die Zonen des hinteren Touchpads drücken L2/R2/L3/R3.
 settings-front-touch-sub = Die Zonen des Bildschirms drücken L2/R2/L3/R3, statt als Touch-Zeiger für das Spiel zu dienen.
 settings-ps-button-capture = PS-Taste abfangen
 settings-ps-button-capture-sub = Tippen = Xbox-Guide. Halten, loslassen und erneut drücken = Vita-Startbildschirm; weiter halten = Vita-Schnellmenü. Aus = die PS-Taste funktioniert wie gewohnt.
+settings-menu-shortcut = Schnellmenü: { $combo }
+settings-menu-shortcut-sub = Öffnet das Schnellmenü während des Streams: SELECT halten, dann die zweite Taste drücken. SELECT allein geht immer an das Spiel. SELECT + PS erfordert „PS-Taste abfangen“.
 settings-section-controls = Steuerung
 settings-section-video = Video
 settings-video-bitrate-cap = Bitrate-Limit: { $kbps } kbit/s

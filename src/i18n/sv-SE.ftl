@@ -28,7 +28,11 @@ mode-select-home-subtitle = Strömma från din Xbox hemma
 
 paused-resume = Tillbaka till spelet
 
-streaming-hold-back = Håll in SELECT för att öppna snabbmenyn
+streaming-menu-combo = Tryck på { $combo } för att öppna snabbmenyn
+banner-menu-combo = { $combo } = snabbmeny
+banner-ps-captured = Fånga PS-knappen: PÅ · PS tryck = Xbox-guide · PS håll = Vitas hemskärm
+banner-ps-native = Fånga PS-knappen: AV · PS = Vitas hemskärm
+banner-select-game = Bara SELECT går till spelet
 connecting-cancel = Tryck på Cirkel för att avbryta
 token-starting-sign-in = Startar Microsoft-inloggning...
 token-at-uri = på { $uri }
@@ -94,7 +98,7 @@ paused-xbox-guide = Xbox-guide
 paused-latency-test = Latenstest
 paused-exit-stream = Avsluta stream
 paused-quit-app = Avsluta appen (LiveArea)
-paused-hint-view = Håll in SELECT = den här menyn
+paused-hint-menu-combo = { $combo } = den här menyn
 paused-hint-ps = PS tryck = Xbox-guide · PS håll = Vitas hemskärm
 streaming-ps-hold-hint = Släpp och tryck PS igen = Vitas hemskärm · fortsätt hålla = Vitas snabbmeny
 net-cap-advice = Nätverkstest: { $mbps } Mbit/s, { $rtt } ms RTT — föreslagen gräns: { $kbps } kbit/s
@@ -106,6 +110,8 @@ settings-rear-touch-sub = Zonerna på den bakre pekytan trycker L2/R2/L3/R3. St�
 settings-front-touch-sub = Skärmens zoner trycker L2/R2/L3/R3 i stället för att fungera som pekare i spelet.
 settings-ps-button-capture = Fånga PS-knappen
 settings-ps-button-capture-sub = Tryck = Xbox-guide. Håll, släpp och tryck igen = Vitas hemskärm; fortsätt hålla = Vitas snabbmeny. Av = PS-knappen fungerar som vanligt.
+settings-menu-shortcut = Snabbmeny: { $combo }
+settings-menu-shortcut-sub = Öppnar snabbmenyn under streaming: håll in SELECT och tryck sedan på den andra knappen. Bara SELECT går alltid till spelet. SELECT + PS kräver ”Fånga PS-knappen”.
 settings-section-controls = Kontroller
 settings-section-video = Video
 settings-video-bitrate-cap = Bithastighetsgräns: { $kbps } kbit/s

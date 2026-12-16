@@ -28,7 +28,11 @@ mode-select-home-subtitle = Игра с вашей Xbox дома
 
 paused-resume = Вернуться в игру
 
-streaming-hold-back = Удерживайте SELECT, чтобы открыть быстрое меню
+streaming-menu-combo = Нажмите { $combo }, чтобы открыть быстрое меню
+banner-menu-combo = { $combo } = быстрое меню
+banner-ps-captured = Перехват кнопки PS: ВКЛ · PS нажать = гид Xbox · PS удерживать = главный экран Vita
+banner-ps-native = Перехват кнопки PS: ВЫКЛ · PS = главный экран Vita
+banner-select-game = Одна кнопка SELECT передаётся в игру
 connecting-cancel = Нажмите Круг для отмены
 token-starting-sign-in = Запуск входа Microsoft...
 token-at-uri = на { $uri }
@@ -94,7 +98,7 @@ paused-xbox-guide = Гид Xbox
 paused-latency-test = Тест задержки
 paused-exit-stream = Завершить стрим
 paused-quit-app = Выйти в LiveArea
-paused-hint-view = Удерживать SELECT = это меню
+paused-hint-menu-combo = { $combo } = это меню
 paused-hint-ps = PS нажать = гид Xbox · PS удерживать = главный экран Vita
 streaming-ps-hold-hint = Отпустите и снова нажмите PS = главный экран Vita · продолжайте удерживать = быстрое меню Vita
 net-cap-advice = Проверка сети: { $mbps } Мбит/с, { $rtt } мс RTT — рекомендуемый лимит: { $kbps } кбит/с
@@ -106,6 +110,8 @@ settings-rear-touch-sub = Зоны задней сенсорной панели 
 settings-front-touch-sub = Зоны экрана нажимают L2/R2/L3/R3 вместо работы сенсорным указателем в игре.
 settings-ps-button-capture = Перехватывать кнопку PS
 settings-ps-button-capture-sub = Нажатие = гид Xbox. Удерживать, отпустить и нажать снова = главный экран Vita; удерживать дольше = быстрое меню Vita. Выкл. = кнопка PS работает как обычно.
+settings-menu-shortcut = Быстрое меню: { $combo }
+settings-menu-shortcut-sub = Открывает быстрое меню во время стрима: удерживайте SELECT и нажмите вторую кнопку. Одна кнопка SELECT всегда передаётся в игру. Для SELECT + PS нужна опция «Перехватывать кнопку PS».
 settings-section-controls = Управление
 settings-section-video = Видео
 settings-video-bitrate-cap = Лимит битрейта: { $kbps } кбит/с

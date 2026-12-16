@@ -28,7 +28,11 @@ mode-select-home-subtitle = Jouez depuis votre Xbox à la maison
 
 paused-resume = Retour au jeu
 
-streaming-hold-back = Maintenez SELECT pour ouvrir le menu rapide
+streaming-menu-combo = Appuyez sur { $combo } pour ouvrir le menu rapide
+banner-menu-combo = { $combo } = menu rapide
+banner-ps-captured = Capture du bouton PS : ACTIVÉE · PS bref = guide Xbox · PS maintenu = écran d'accueil Vita
+banner-ps-native = Capture du bouton PS : DÉSACTIVÉE · PS = écran d'accueil Vita
+banner-select-game = SELECT seul est transmis au jeu
 connecting-cancel = Appuyer sur Cercle pour annuler
 token-starting-sign-in = Connexion Microsoft en cours...
 token-at-uri = sur { $uri }
@@ -94,7 +98,7 @@ paused-xbox-guide = Guide Xbox
 paused-latency-test = Test de latence
 paused-exit-stream = Quitter le stream
 paused-quit-app = Quitter l'appli (LiveArea)
-paused-hint-view = Maintenir SELECT = ce menu
+paused-hint-menu-combo = { $combo } = ce menu
 paused-hint-ps = PS bref = guide Xbox · PS maintenu = écran d'accueil Vita
 streaming-ps-hold-hint = Relâchez puis réappuyez sur PS = écran d'accueil Vita · maintenez = menu rapide de la Vita
 net-cap-advice = Test réseau : { $mbps } Mbit/s, { $rtt } ms RTT — limite conseillée : { $kbps } kbit/s
@@ -106,6 +110,8 @@ settings-rear-touch-sub = Les zones du pavé arrière appuient sur L2/R2/L3/R3. 
 settings-front-touch-sub = Les zones de l'écran appuient sur L2/R2/L3/R3 au lieu de servir de pointeur tactile pour le jeu.
 settings-ps-button-capture = Capturer le bouton PS
 settings-ps-button-capture-sub = Appui bref = guide Xbox. Maintenir, relâcher puis appuyer à nouveau = écran d'accueil Vita ; maintenir plus longtemps = menu rapide de la Vita. Désactivé = le bouton PS fonctionne normalement.
+settings-menu-shortcut = Menu rapide : { $combo }
+settings-menu-shortcut-sub = Ouvre le menu rapide pendant le streaming : maintenez SELECT, puis appuyez sur le second bouton. SELECT seul est toujours transmis au jeu. SELECT + PS nécessite « Capturer le bouton PS ».
 settings-section-controls = Commandes
 settings-section-video = Vidéo
 settings-video-bitrate-cap = Limite de débit : { $kbps } kbit/s

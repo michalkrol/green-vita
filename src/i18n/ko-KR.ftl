@@ -28,7 +28,11 @@ mode-select-home-subtitle = 집에 있는 Xbox로 플레이
 
 paused-resume = 게임으로 돌아가기
 
-streaming-hold-back = 빠른 메뉴를 열려면 SELECT를 길게 누르세요
+streaming-menu-combo = 빠른 메뉴를 열려면 { $combo } 버튼을 누르세요
+banner-menu-combo = { $combo } = 빠른 메뉴
+banner-ps-captured = PS 버튼 가로채기: 켜짐 · PS 짧게 = Xbox 가이드 · PS 길게 = Vita 홈 화면
+banner-ps-native = PS 버튼 가로채기: 꺼짐 · PS = Vita 홈 화면
+banner-select-game = SELECT만 누르면 게임으로 전달됩니다
 connecting-cancel = 취소하려면 ○ 버튼을 누르세요
 token-starting-sign-in = Microsoft 로그인 시작 중...
 token-at-uri = { $uri }
@@ -94,7 +98,7 @@ paused-xbox-guide = Xbox 가이드
 paused-latency-test = 지연 테스트
 paused-exit-stream = 스트림 종료
 paused-quit-app = 앱 종료 (LiveArea)
-paused-hint-view = SELECT 길게 누르기 = 이 메뉴
+paused-hint-menu-combo = { $combo } = 이 메뉴
 paused-hint-ps = PS 짧게 = Xbox 가이드 · PS 길게 = Vita 홈 화면
 streaming-ps-hold-hint = 떼고 PS를 다시 누르기 = Vita 홈 화면 · 계속 누르기 = Vita 빠른 메뉴
 net-cap-advice = 연결 확인: { $mbps } Mbps, RTT { $rtt } ms — 권장 상한: { $kbps } kbps
@@ -106,6 +110,8 @@ settings-rear-touch-sub = 후면 터치패드 영역이 L2/R2/L3/R3를 누릅니
 settings-front-touch-sub = 화면 영역이 게임의 터치 포인터 대신 L2/R2/L3/R3를 누릅니다.
 settings-ps-button-capture = PS 버튼 가로채기
 settings-ps-button-capture-sub = 짧게 = Xbox 가이드. 길게 누른 뒤 떼고 다시 누르기 = Vita 홈 화면, 계속 누르기 = Vita 빠른 메뉴. 끄기 = PS 버튼이 평소처럼 동작합니다.
+settings-menu-shortcut = 빠른 메뉴: { $combo }
+settings-menu-shortcut-sub = 스트리밍 중 빠른 메뉴를 엽니다. SELECT를 누른 채 두 번째 버튼을 누르세요. SELECT만 누르면 항상 게임으로 전달됩니다. SELECT + PS는 'PS 버튼 가로채기'가 켜져 있어야 합니다.
 settings-section-controls = 조작
 settings-section-video = 비디오
 settings-video-bitrate-cap = 비트레이트 상한: { $kbps } kbps

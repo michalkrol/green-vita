@@ -28,7 +28,11 @@ mode-select-home-subtitle = Jogue do seu Xbox de casa
 
 paused-resume = Voltar ao jogo
 
-streaming-hold-back = Segure SELECT para abrir o menu rápido
+streaming-menu-combo = Aperte { $combo } para abrir o menu rápido
+banner-menu-combo = { $combo } = menu rápido
+banner-ps-captured = Capturar botão PS: LIGADO · PS toque = guia do Xbox · PS segurar = tela inicial do Vita
+banner-ps-native = Capturar botão PS: DESLIGADO · PS = tela inicial do Vita
+banner-select-game = SELECT sozinho vai para o jogo
 connecting-cancel = Aperte Círculo para cancelar
 token-starting-sign-in = Iniciando login da Microsoft...
 token-at-uri = em { $uri }
@@ -94,7 +98,7 @@ paused-xbox-guide = Guia do Xbox
 paused-latency-test = Teste de latência
 paused-exit-stream = Sair do stream
 paused-quit-app = Fechar app (LiveArea)
-paused-hint-view = Segurar SELECT = este menu
+paused-hint-menu-combo = { $combo } = este menu
 paused-hint-ps = PS toque = guia do Xbox · PS segurar = tela inicial do Vita
 streaming-ps-hold-hint = Solte e aperte PS de novo = tela inicial do Vita · continue segurando = menu rápido do Vita
 net-cap-advice = Teste de rede: { $mbps } Mbps, { $rtt } ms RTT — limite sugerido: { $kbps } kbps
@@ -106,6 +110,8 @@ settings-rear-touch-sub = As zonas do touchpad traseiro pressionam L2/R2/L3/R3. 
 settings-front-touch-sub = As zonas da tela pressionam L2/R2/L3/R3 em vez de funcionar como ponteiro de toque no jogo.
 settings-ps-button-capture = Capturar botão PS
 settings-ps-button-capture-sub = Toque = guia do Xbox. Segurar, soltar e apertar de novo = tela inicial do Vita; continuar segurando = menu rápido do Vita. Desligado = o botão PS funciona normalmente.
+settings-menu-shortcut = Menu rápido: { $combo }
+settings-menu-shortcut-sub = Abre o menu rápido durante o streaming: segure SELECT e aperte o segundo botão. SELECT sozinho sempre vai para o jogo. SELECT + PS exige “Capturar botão PS”.
 settings-section-controls = Controles
 settings-section-video = Vídeo
 settings-video-bitrate-cap = Limite de bitrate: { $kbps } kbps

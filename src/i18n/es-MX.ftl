@@ -28,7 +28,11 @@ mode-select-home-subtitle = Juega desde tu Xbox de casa
 
 paused-resume = Volver al juego
 
-streaming-hold-back = Mantén presionado SELECT para abrir el menú rápido
+streaming-menu-combo = Presiona { $combo } para abrir el menú rápido
+banner-menu-combo = { $combo } = menú rápido
+banner-ps-captured = Capturar botón PS: SÍ · PS presionar = guía de Xbox · PS mantener = inicio de Vita
+banner-ps-native = Capturar botón PS: NO · PS = inicio de Vita
+banner-select-game = SELECT por sí solo va al juego
 connecting-cancel = Presiona Círculo para cancelar
 token-starting-sign-in = Iniciando sesión en Microsoft...
 token-at-uri = en { $uri }
@@ -94,7 +98,7 @@ paused-xbox-guide = Guía de Xbox
 paused-latency-test = Prueba de latencia
 paused-exit-stream = Salir del stream
 paused-quit-app = Cerrar app (LiveArea)
-paused-hint-view = Mantener SELECT = este menú
+paused-hint-menu-combo = { $combo } = este menú
 paused-hint-ps = PS presionar = guía de Xbox · PS mantener = inicio de Vita
 streaming-ps-hold-hint = Suelta y vuelve a presionar PS = inicio de Vita · sigue presionando = menú rápido de Vita
 net-cap-advice = Prueba de red: { $mbps } Mbps, { $rtt } ms RTT — límite recomendado: { $kbps } kbps
@@ -106,6 +110,8 @@ settings-rear-touch-sub = Las zonas del panel táctil trasero pulsan L2/R2/L3/R3
 settings-front-touch-sub = Las zonas de la pantalla pulsan L2/R2/L3/R3 en lugar de servir de puntero táctil para el juego.
 settings-ps-button-capture = Capturar botón PS
 settings-ps-button-capture-sub = Toque = guía de Xbox. Mantener, soltar y volver a pulsar = pantalla de inicio de Vita; seguir manteniendo = menú rápido de Vita. Desactivado = el botón PS funciona como siempre.
+settings-menu-shortcut = Menú rápido: { $combo }
+settings-menu-shortcut-sub = Abre el menú rápido durante la transmisión: mantén presionado SELECT y presiona el segundo botón. SELECT por sí solo siempre va al juego. SELECT + PS requiere “Capturar botón PS”.
 settings-section-controls = Controles
 settings-section-video = Video
 settings-video-bitrate-cap = Límite de bitrate: { $kbps } kbps

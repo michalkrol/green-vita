@@ -28,7 +28,11 @@ mode-select-home-subtitle = Evdeki Xbox'ınızdan oynayın
 
 paused-resume = Oyuna dön
 
-streaming-hold-back = Hızlı menüyü açmak için SELECT tuşunu basılı tutun
+streaming-menu-combo = Hızlı menüyü açmak için { $combo } tuşlarına basın
+banner-menu-combo = { $combo } = hızlı menü
+banner-ps-captured = PS tuşunu yakala: AÇIK · PS kısa bas = Xbox rehberi · PS basılı tut = Vita ana ekranı
+banner-ps-native = PS tuşunu yakala: KAPALI · PS = Vita ana ekranı
+banner-select-game = Tek başına SELECT oyuna gider
 connecting-cancel = İptal etmek için Daire'ye bas
 token-starting-sign-in = Microsoft oturumu başlatılıyor...
 token-at-uri = { $uri } adresinde
@@ -94,7 +98,7 @@ paused-xbox-guide = Xbox rehberi
 paused-latency-test = Gecikme testi
 paused-exit-stream = Yayından çık
 paused-quit-app = Uygulamadan çık (LiveArea)
-paused-hint-view = SELECT basılı tut = bu menü
+paused-hint-menu-combo = { $combo } = bu menü
 paused-hint-ps = PS kısa bas = Xbox rehberi · PS basılı tut = Vita ana ekranı
 streaming-ps-hold-hint = Bırakıp PS tuşuna tekrar basın = Vita ana ekranı · basılı tutmaya devam = Vita hızlı menüsü
 net-cap-advice = Bağlantı testi: { $mbps } Mbps, { $rtt } ms RTT — önerilen sınır: { $kbps } kbps
@@ -106,6 +110,8 @@ settings-rear-touch-sub = Arka dokunmatik yüzeyin alanları L2/R2/L3/R3 tuşlar
 settings-front-touch-sub = Ekranın alanları, oyun için dokunmatik imleç olmak yerine L2/R2/L3/R3 tuşlarına basar.
 settings-ps-button-capture = PS tuşunu yakala
 settings-ps-button-capture-sub = Dokun = Xbox rehberi. Basılı tut, bırak ve tekrar bas = Vita ana ekranı; basılı tutmaya devam et = Vita hızlı menüsü. Kapalı = PS tuşu normal çalışır.
+settings-menu-shortcut = Hızlı menü: { $combo }
+settings-menu-shortcut-sub = Yayın sırasında hızlı menüyü açar: SELECT tuşunu basılı tutup ikinci tuşa basın. Tek başına SELECT her zaman oyuna gider. SELECT + PS için “PS tuşunu yakala” açık olmalıdır.
 settings-section-controls = Kontroller
 settings-section-video = Video
 settings-video-bitrate-cap = Bit hızı sınırı: { $kbps } kbps

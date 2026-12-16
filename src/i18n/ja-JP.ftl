@@ -28,7 +28,11 @@ mode-select-home-subtitle = 自宅の Xbox からプレイ
 
 paused-resume = ゲームに戻る
 
-streaming-hold-back = SELECT を長押しでクイックメニューを開く
+streaming-menu-combo = { $combo } でクイックメニューを開く
+banner-menu-combo = { $combo } = クイックメニュー
+banner-ps-captured = PSボタンを取得: オン · PS 短押し = Xboxガイド · PS 長押し = Vitaのホーム画面
+banner-ps-native = PSボタンを取得: オフ · PS = Vitaのホーム画面
+banner-select-game = SELECT だけならゲームに送られます
 connecting-cancel = キャンセルするには○を押してください
 token-starting-sign-in = Microsoft サインインを開始しています...
 token-at-uri = { $uri }
@@ -94,7 +98,7 @@ paused-xbox-guide = Xboxガイド
 paused-latency-test = 遅延テスト
 paused-exit-stream = ストリームを終了
 paused-quit-app = アプリを終了（LiveArea）
-paused-hint-view = SELECT 長押し = このメニュー
+paused-hint-menu-combo = { $combo } = このメニュー
 paused-hint-ps = PS 短押し = Xboxガイド · PS 長押し = Vitaのホーム画面
 streaming-ps-hold-hint = 離してもう一度 PS = Vitaのホーム画面 · 押し続ける = Vitaのクイックメニュー
 net-cap-advice = 回線チェック: { $mbps } Mbps、RTT { $rtt } ms — 推奨上限: { $kbps } kbps
@@ -106,6 +110,8 @@ settings-rear-touch-sub = 背面タッチパッドの領域でL2/R2/L3/R3を押�
 settings-front-touch-sub = 画面の領域が、ゲーム用のタッチポインターではなくL2/R2/L3/R3として働きます。
 settings-ps-button-capture = PSボタンを取得
 settings-ps-button-capture-sub = 短押し = Xboxガイド。長押しして離し、もう一度押す = Vitaのホーム画面。押し続ける = Vitaのクイックメニュー。オフ = PSボタンは通常どおり動作します。
+settings-menu-shortcut = クイックメニュー: { $combo }
+settings-menu-shortcut-sub = ストリーミング中にクイックメニューを開きます。SELECT を押したまま、もう一方のボタンを押します。SELECT だけならゲームに送られます。SELECT + PS には「PSボタンを取得」が必要です。
 settings-section-controls = 操作
 settings-section-video = ビデオ
 settings-video-bitrate-cap = ビットレート上限: { $kbps } kbps

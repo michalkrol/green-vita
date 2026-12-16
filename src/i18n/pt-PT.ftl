@@ -28,7 +28,11 @@ mode-select-home-subtitle = Joga a partir da tua Xbox de casa
 
 paused-resume = Voltar ao jogo
 
-streaming-hold-back = Mantém SELECT premido para abrir o menu rápido
+streaming-menu-combo = Prime { $combo } para abrir o menu rápido
+banner-menu-combo = { $combo } = menu rápido
+banner-ps-captured = Capturar botão PS: LIGADO · PS toque = guia Xbox · PS premido = ecrã inicial da Vita
+banner-ps-native = Capturar botão PS: DESLIGADO · PS = ecrã inicial da Vita
+banner-select-game = SELECT sozinho vai para o jogo
 connecting-cancel = Prime Círculo para cancelar
 token-starting-sign-in = A iniciar sessão na Microsoft...
 token-at-uri = em { $uri }
@@ -94,7 +98,7 @@ paused-xbox-guide = Guia Xbox
 paused-latency-test = Teste de latência
 paused-exit-stream = Sair do stream
 paused-quit-app = Fechar a app (LiveArea)
-paused-hint-view = Manter SELECT premido = este menu
+paused-hint-menu-combo = { $combo } = este menu
 paused-hint-ps = PS toque = guia Xbox · PS premido = ecrã inicial da Vita
 streaming-ps-hold-hint = Solta e prime PS de novo = ecrã inicial da Vita · continua a premir = menu rápido da Vita
 net-cap-advice = Teste de rede: { $mbps } Mbps, { $rtt } ms RTT — limite sugerido: { $kbps } kbps
@@ -106,6 +110,8 @@ settings-rear-touch-sub = As zonas do painel tátil traseiro premem L2/R2/L3/R3.
 settings-front-touch-sub = As zonas do ecrã premem L2/R2/L3/R3 em vez de servirem de ponteiro tátil para o jogo.
 settings-ps-button-capture = Capturar botão PS
 settings-ps-button-capture-sub = Toque = guia Xbox. Manter, soltar e premir de novo = ecrã inicial da Vita; continuar a manter = menu rápido da Vita. Desligado = o botão PS funciona normalmente.
+settings-menu-shortcut = Menu rápido: { $combo }
+settings-menu-shortcut-sub = Abre o menu rápido durante o streaming: mantém SELECT premido e prime o segundo botão. SELECT sozinho vai sempre para o jogo. SELECT + PS requer «Capturar botão PS».
 settings-section-controls = Controlos
 settings-section-video = Vídeo
 settings-video-bitrate-cap = Limite de débito: { $kbps } kbps

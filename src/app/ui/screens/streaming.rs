@@ -1,6 +1,6 @@
 use crate::App;
 use crate::app::ui::theme::Theme;
-use crate::app::ui::widgets::draw_hold_progress_ring;
+use crate::app::ui::widgets::menu_combo_args;
 use crate::i18n::I18n;
 use crate::settings::StreamDebugMode;
 use egui::FontId;
@@ -116,7 +116,6 @@ fn build_debug_rows(status: &str, settings: &crate::settings::Settings) -> Vec<S
 pub(crate) fn show(
     ctx: &egui::Context,
     app: &App,
-    hold_progress: Option<f32>,
     ps_hold_hint: bool,
 ) {
     const HINT_VISIBLE: std::time::Duration = std::time::Duration::from_secs(2);
@@ -145,7 +144,10 @@ pub(crate) fn show(
                 ui.add_space(16.0);
                 ui.colored_label(
                     theme.text.gamma_multiply(alpha),
-                    i18n.text("streaming-hold-back"),
+                    i18n.text_with(
+                        "streaming-menu-combo",
+                        menu_combo_args(app.settings.menu_combo()),
+                    ),
                 );
             });
         }
@@ -388,21 +390,6 @@ match app.settings.stream_debug_mode {
     }
     _ => {}
 }
-    // 2b: in direct mode the SDL present overwrites the framebuffer, so the
-    // hold spinner is not drawn at all (the screen stays on the video). The
-    // present still happens, so the pause menu transition is unaffected.
-    if let Some(progress) = hold_progress
-        && !crate::shell::direct_present::DIRECT_MODE
-            .load(std::sync::atomic::Ordering::Relaxed)
-    {
-        egui::Area::new(egui::Id::new("pause_hold_indicator"))
-            .order(egui::Order::Foreground)
-            .anchor(egui::Align2::LEFT_TOP, egui::vec2(16.0, 16.0))
-            .show(ctx, |ui| {
-                draw_hold_progress_ring(ui, progress);
-            });
-    }
-
     // PS button held (capture on, stream live): show a small hint for as
     // long as the button is down — once the hold-arm has unlocked the shell
     // (>= 600 ms), releasing the button alone reaches the Vita home screen.

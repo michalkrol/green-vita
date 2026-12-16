@@ -28,7 +28,11 @@ mode-select-home-subtitle = Graj ze swojego Xboxa w domu
 
 paused-resume = Wróć do gry
 
-streaming-hold-back = Przytrzymaj SELECT, aby otworzyć szybkie menu
+streaming-menu-combo = Naciśnij { $combo }, aby otworzyć szybkie menu
+banner-menu-combo = { $combo } = szybkie menu
+banner-ps-captured = Przechwytywanie PS: WŁĄCZONE · PS krótko = przewodnik Xbox · PS przytrzymaj = ekran główny Vity
+banner-ps-native = Przechwytywanie PS: WYŁĄCZONE · PS = ekran główny Vity
+banner-select-game = Sam SELECT trafia do gry
 connecting-cancel = Naciśnij Kółko, aby anulować
 token-starting-sign-in = Rozpoczynanie logowania Microsoft...
 token-at-uri = na { $uri }
@@ -94,7 +98,7 @@ paused-xbox-guide = Przewodnik Xbox
 paused-latency-test = Test opóźnienia
 paused-exit-stream = Zakończ stream
 paused-quit-app = Zamknij aplikację (LiveArea)
-paused-hint-view = Przytrzymaj SELECT = to menu
+paused-hint-menu-combo = { $combo } = to menu
 paused-hint-ps = PS krótko = przewodnik Xbox · PS przytrzymaj = ekran główny Vity
 streaming-ps-hold-hint = Puść i naciśnij PS ponownie = ekran główny Vity · trzymaj dalej = szybkie menu Vity
 net-cap-advice = Test łącza: { $mbps } Mb/s, { $rtt } ms RTT — sugerowany limit: { $kbps } kb/s
@@ -106,6 +110,8 @@ settings-rear-touch-sub = Strefy tylnego panelu dotykowego naciskają L2/R2/L3/R
 settings-front-touch-sub = Strefy ekranu naciskają L2/R2/L3/R3 zamiast działać jak wskaźnik dotykowy w grze.
 settings-ps-button-capture = Przechwytuj przycisk PS
 settings-ps-button-capture-sub = Dotknięcie = przewodnik Xbox. Przytrzymaj, puść i naciśnij ponownie = ekran główny Vity; trzymaj dłużej = szybkie menu Vity. Wyłączone = przycisk PS działa jak zwykle.
+settings-menu-shortcut = Szybkie menu: { $combo }
+settings-menu-shortcut-sub = Otwiera szybkie menu podczas streamu: przytrzymaj SELECT, potem naciśnij drugi przycisk. Sam SELECT zawsze trafia do gry. SELECT + PS wymaga opcji „Przechwytuj przycisk PS”.
 settings-section-controls = Sterowanie
 settings-section-video = Wideo
 settings-video-bitrate-cap = Limit bitrate: { $kbps } kb/s

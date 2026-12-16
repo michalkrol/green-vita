@@ -26,10 +26,14 @@ paused-xbox-guide = Xbox guide
 paused-latency-test = Latency test
 paused-exit-stream = Exit stream
 paused-quit-app = Quit app (LiveArea)
-paused-hint-view = Hold SELECT = this menu
+paused-hint-menu-combo = { $combo } = this menu
 paused-hint-ps = PS tap = Xbox guide · PS hold = Vita home
 
-streaming-hold-back = Hold SELECT to open the quick menu
+streaming-menu-combo = Press { $combo } to open the quick menu
+banner-menu-combo = { $combo } = quick menu
+banner-ps-captured = PS capture ON · PS tap = Xbox guide · PS hold = Vita home
+banner-ps-native = PS capture OFF · PS = Vita home screen
+banner-select-game = SELECT on its own goes to the game
 streaming-ps-hold-hint = Release, then press PS again = Vita home · keep holding = Vita Quick Menu
 connecting-cancel = Press Circle to cancel
 token-starting-sign-in = Starting Microsoft sign-in...
@@ -108,6 +112,8 @@ settings-front-touch-auxiliary-buttons = Front touch for L2/R2/L3/R3
 settings-front-touch-sub = The front screen's zones press L2/R2/L3/R3 instead of acting as a touch pointer for the game.
 settings-ps-button-capture = Capture PS button
 settings-ps-button-capture-sub = Tap = Xbox guide. Hold, release and press again = Vita home screen; keep holding = Vita Quick Menu. Off = the PS button works as usual.
+settings-menu-shortcut = Quick menu: { $combo }
+settings-menu-shortcut-sub = Opens the quick menu while streaming: hold SELECT, then press the second button. SELECT on its own always goes to the game. SELECT + PS needs “Capture PS button”.
 settings-video-bitrate-cap = Bitrate cap: { $kbps } kbps
 settings-video-bitrate-nocap = Bitrate cap: none
 settings-bitrate = Upper limit for the video stream (Left/Right to change). Lower it if the picture breaks up on weak Wi-Fi; the screen is 960x544, so above ~5000 kbps gains little. Applies from the next stream.

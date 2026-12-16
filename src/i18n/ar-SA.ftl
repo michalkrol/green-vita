@@ -28,7 +28,11 @@ mode-select-home-subtitle = العب من جهاز Xbox في منزلك
 
 paused-resume = العودة إلى اللعبة
 
-streaming-hold-back = اضغط مطولًا على SELECT لفتح القائمة السريعة
+streaming-menu-combo = اضغط { $combo } لفتح القائمة السريعة
+banner-menu-combo = { $combo } = القائمة السريعة
+banner-ps-captured = التقاط زر PS: مفعّل · نقرة PS = دليل Xbox · ضغطة طويلة = الشاشة الرئيسية
+banner-ps-native = التقاط زر PS: متوقف · زر PS = الشاشة الرئيسية لـ Vita
+banner-select-game = زر SELECT وحده يذهب إلى اللعبة
 connecting-cancel = اضغط دائرة للإلغاء
 token-starting-sign-in = جارٍ بدء تسجيل الدخول إلى Microsoft...
 token-at-uri = على { $uri }
@@ -94,7 +98,7 @@ paused-xbox-guide = دليل Xbox
 paused-latency-test = اختبار التأخير
 paused-exit-stream = إنهاء البث
 paused-quit-app = إغلاق التطبيق (LiveArea)
-paused-hint-view = ضغط مطوّل على SELECT = هذه القائمة
+paused-hint-menu-combo = { $combo } = هذه القائمة
 paused-hint-ps = نقرة PS = دليل Xbox · ضغطة طويلة = الشاشة الرئيسية
 streaming-ps-hold-hint = اترك الزر ثم اضغط PS مجددًا = شاشة Vita الرئيسية · واصل الضغط = قائمة Vita السريعة
 net-cap-advice = فحص الاتصال: { $mbps } ميغابت/ث، { $rtt } مللي ث RTT — الحد المقترح: { $kbps } كيلوبت/ث
@@ -106,6 +110,8 @@ settings-rear-touch-sub = تضغط مناطق لوحة اللمس الخلفية
 settings-front-touch-sub = تضغط مناطق الشاشة على L2/R2/L3/R3 بدلًا من العمل كمؤشر لمس في اللعبة.
 settings-ps-button-capture = التقاط زر PS
 settings-ps-button-capture-sub = نقرة = دليل Xbox. ضغط مطول ثم ترك ثم ضغط مرة أخرى = شاشة Vita الرئيسية؛ الاستمرار في الضغط = قائمة Vita السريعة. إيقاف = يعمل زر PS كالمعتاد.
+settings-menu-shortcut = القائمة السريعة: { $combo }
+settings-menu-shortcut-sub = يفتح القائمة السريعة أثناء البث: اضغط مطولًا على SELECT ثم اضغط الزر الثاني. زر SELECT وحده يذهب دائمًا إلى اللعبة. يتطلب SELECT + PS تفعيل «التقاط زر PS».
 settings-section-controls = التحكم
 settings-section-video = الفيديو
 settings-video-bitrate-cap = حد معدل البت: { $kbps } كيلوبت/ث

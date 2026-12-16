@@ -108,6 +108,20 @@ pub enum StreamDebugMode {
     Full,
 }
 
+/// Button combo that opens the in-stream quick menu (0.5.47). SELECT on its
+/// own always reaches the game as View -- held for any length -- so games
+/// that use View for scoreboards or action menus work. Replaces the old
+/// "hold SELECT 1.5 s" gesture, which had to withhold View from the game.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MenuShortcut {
+    /// Hold SELECT, then press START (START is withheld from the game).
+    #[default]
+    SelectStart,
+    /// Hold SELECT, then press PS. Needs `ps_button_capture`; without it the
+    /// PS press belongs to the Vita, so SELECT + START applies instead.
+    SelectPs,
+}
+
 /// Repair-window policy (perf plan 2026-11-25): how long the assembler may
 /// hold the reference chain on a damaged AU while RTX retransmissions fill
 /// its holes. A park avoids a PLI/IDR and persistent artefacts at the cost of
@@ -240,6 +254,10 @@ pub struct Settings {
     /// Capture the PS button while streaming (tap = Xbox guide, hold =
     /// Vita menu passthrough); experimental.
     pub ps_button_capture: bool,
+    /// Combo that opens the in-stream quick menu. Stored as chosen; use
+    /// `Settings::menu_combo` for the one that applies (SELECT + PS falls
+    /// back to SELECT + START while PS capture is off).
+    pub menu_shortcut: MenuShortcut,
     /// Hidden (settings.json only since 2026-12-14; README "Advanced
     /// settings"): xCloud region-restriction bypass. When set to a public
     /// IPv4/IPv6 address of a supported country, the two xCloud logins
@@ -297,6 +315,7 @@ impl Default for Settings {
             latency_test_mode: false,
             dev_tools: false,
             ps_button_capture: false,
+            menu_shortcut: MenuShortcut::default(),
             region_bypass_ip: None,
             game_profiles: HashMap::new(),
         }
@@ -304,6 +323,17 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// The quick-menu combo that applies: SELECT + PS only while PS capture
+    /// is on (otherwise the PS press goes to the Vita and the menu would be
+    /// unreachable), else SELECT + START.
+    pub fn menu_combo(&self) -> MenuShortcut {
+        if self.ps_button_capture {
+            self.menu_shortcut
+        } else {
+            MenuShortcut::SelectStart
+        }
+    }
+
     /// The latency-test square is shown only with `dev_tools` on, so a key
     /// left on in settings.json cannot get stuck without a settings row.
     pub fn latency_test_active(&self) -> bool {

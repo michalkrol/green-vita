@@ -28,7 +28,11 @@ mode-select-home-subtitle = Gioca dalla tua Xbox di casa
 
 paused-resume = Torna al gioco
 
-streaming-hold-back = Tieni premuto SELECT per aprire il menu rapido
+streaming-menu-combo = Premi { $combo } per aprire il menu rapido
+banner-menu-combo = { $combo } = menu rapido
+banner-ps-captured = Cattura tasto PS: ATTIVA · PS breve = guida Xbox · PS tenuto = schermata Home Vita
+banner-ps-native = Cattura tasto PS: DISATTIVA · PS = schermata Home Vita
+banner-select-game = SELECT da solo va al gioco
 connecting-cancel = Premi Cerchio per annullare
 token-starting-sign-in = Avvio accesso Microsoft...
 token-at-uri = su { $uri }
@@ -94,7 +98,7 @@ paused-xbox-guide = Guida Xbox
 paused-latency-test = Test di latenza
 paused-exit-stream = Esci dallo stream
 paused-quit-app = Chiudi app (LiveArea)
-paused-hint-view = Tieni premuto SELECT = questo menu
+paused-hint-menu-combo = { $combo } = questo menu
 paused-hint-ps = PS breve = guida Xbox · PS tenuto = schermata Home Vita
 streaming-ps-hold-hint = Rilascia e premi di nuovo PS = schermata Home Vita · continua a tenere = menu rapido della Vita
 net-cap-advice = Test rete: { $mbps } Mbps, { $rtt } ms RTT — limite consigliato: { $kbps } kbps
@@ -106,6 +110,8 @@ settings-rear-touch-sub = Le zone del touchpad posteriore premono L2/R2/L3/R3. D
 settings-front-touch-sub = Le zone dello schermo premono L2/R2/L3/R3 invece di fare da puntatore touch per il gioco.
 settings-ps-button-capture = Cattura tasto PS
 settings-ps-button-capture-sub = Tocco = guida Xbox. Tieni, rilascia e premi di nuovo = schermata Home della Vita; continua a tenere = menu rapido della Vita. Off = il tasto PS funziona normalmente.
+settings-menu-shortcut = Menu rapido: { $combo }
+settings-menu-shortcut-sub = Apre il menu rapido durante lo streaming: tieni premuto SELECT, poi premi il secondo tasto. SELECT da solo va sempre al gioco. SELECT + PS richiede «Cattura tasto PS».
 settings-section-controls = Comandi
 settings-section-video = Video
 settings-video-bitrate-cap = Limite bitrate: { $kbps } kbps
