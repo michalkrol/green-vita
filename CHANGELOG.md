@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.47
+
+### SELECT works in games again
+
+- **SELECT now goes straight to the game,** for as long as you hold it.
+  "Hold SELECT for the scoreboard" in shooters, action menus and other
+  View-button actions work. Before, SELECT was held back as the menu
+  gesture, so a hold never reached the game and a short press often got
+  lost.
+- **The quick menu opens with a button combo:** hold SELECT, then press
+  START. With *Capture PS button* on you can pick SELECT + PS instead in
+  Settings → Controls (then SELECT + START goes to the game).
+- **The connecting screen shows your controls:** the combo that opens the
+  quick menu and whether the PS button is captured, so it is clear how to
+  get back to the menu or to the Vita home screen.
+
 ## 0.5.46
 
 ### Much less delay
